@@ -1,0 +1,422 @@
+
+import React, { useMemo, useState } from "react";
+import "../styles/marketplace.css";
+import {
+  marketplaceCategories,
+  marketplaceConfig,
+  marketplaceProducts,
+  marketplaceBookings,
+} from "../data/marketplaceData";
+
+export default function MarketplaceHome() {
+  const [search, setSearch] = useState("");
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [activeTab, setActiveTab] = useState("home");
+
+  const config = marketplaceConfig;
+  const products = Array.isArray(marketplaceProducts)
+    ? marketplaceProducts
+    : [];
+
+  const bookings = Array.isArray(marketplaceBookings)
+    ? marketplaceBookings
+    : [];
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((product) => {
+      const name = String(product.name || product.title || "").toLowerCase();
+      const category = String(product.category || "").toLowerCase();
+      const query = search.trim().toLowerCase();
+
+      const matchesSearch =
+        !query ||
+        name.includes(query) ||
+        category.includes(query);
+
+      const matchesCategory =
+        activeCategory === "all" ||
+        category === activeCategory.toLowerCase();
+
+      return matchesSearch && matchesCategory;
+    });
+  }, [products, search, activeCategory]);
+
+  const whatsappUrl = `https://wa.me/${config.contact.whatsappNumber.replace(
+    /\D/g,
+    ""
+  )}`;
+
+  const scrollTo = (id) => {
+    document.getElementById(id)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
+  return (
+    <main className="mp-home">
+      <header className="mp-header">
+        <a
+          href="#home"
+          className="mp-brand"
+          onClick={() => setActiveTab("home")}
+        >
+          <span className="mp-brand-name">MISHTIKA</span>
+          <span className="mp-brand-subtitle">
+            ARTIFICIAL JEWELLERY AND PIERCING
+          </span>
+        </a>
+
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mp-whatsapp"
+        >
+          WhatsApp
+        </a>
+      </header>
+
+      <section className="mp-hero" id="home">
+        <div className="mp-hero-content">
+          <span className="mp-eyebrow">
+            DISCOVER YOUR STYLE
+          </span>
+
+          <h1>
+            Discover More.
+            <span> Express Yourself.</span>
+          </h1>
+
+          <p>
+            Explore jewellery, fashion, beauty, lifestyle
+            and professional piercing services at MISHTIKA.
+          </p>
+
+          <div className="mp-hero-actions">
+            <button
+              type="button"
+              className="mp-btn mp-btn-primary"
+              onClick={() => scrollTo("mp-categories")}
+            >
+              Explore Categories
+            </button>
+
+            <button
+              type="button"
+              className="mp-btn mp-btn-outline"
+              onClick={() => scrollTo("mp-piercing")}
+            >
+              Explore Piercing
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="mp-search-section">
+        <div className="mp-search-wrapper">
+          <span className="mp-search-icon" aria-hidden="true">
+            ⌕
+          </span>
+
+          <input
+            type="search"
+            className="mp-search-input"
+            placeholder="Search jewellery, fashion, beauty..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label="Search marketplace"
+          />
+
+          {search && (
+            <button
+              type="button"
+              className="mp-search-clear"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="mp-section" id="mp-categories">
+        <div className="mp-section-heading">
+          <div>
+            <span className="mp-eyebrow">EXPLORE</span>
+            <h2>Shop by Category</h2>
+          </div>
+
+          <span className="mp-count">
+            {marketplaceCategories.length} Categories
+          </span>
+        </div>
+
+        <div className="mp-category-strip">
+          <button
+            type="button"
+            className={`mp-category-card ${
+              activeCategory === "all" ? "active" : ""
+            }`}
+            onClick={() => {
+              setActiveCategory("all");
+              scrollTo("mp-products");
+            }}
+          >
+            <span className="mp-category-icon">✦</span>
+            <span>All</span>
+          </button>
+
+          {marketplaceCategories.map((category) => (
+            <button
+              type="button"
+              key={category.id}
+              className={`mp-category-card ${
+                activeCategory === category.id ? "active" : ""
+              }`}
+              onClick={() => {
+                setActiveCategory(category.id);
+                scrollTo("mp-products");
+              }}
+            >
+              <span className="mp-category-icon">
+                {category.icon === "gem" ? "◇" :
+                  category.icon === "circle-dot" ? "◉" :
+                  category.icon === "shirt" ? "♧" :
+                  category.icon === "sparkles" ? "✧" :
+                  category.icon === "palette" ? "◈" :
+                  category.icon === "watch" ? "◷" :
+                  category.icon === "shopping-bag" ? "▢" :
+                  category.icon === "glasses" ? "⌑" :
+                  category.icon === "heart" ? "♡" :
+                  "✦"}
+              </span>
+              <span>{category.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="mp-section" id="mp-products">
+        <div className="mp-section-heading">
+          <div>
+            <span className="mp-eyebrow">MARKETPLACE</span>
+            <h2>
+              {activeCategory === "all"
+                ? "Explore Collections"
+                : marketplaceCategories.find(
+                    (item) => item.id === activeCategory
+                  )?.name || "Collections"}
+            </h2>
+          </div>
+        </div>
+
+        {filteredProducts.length === 0 ? (
+          <div className="mp-empty-state">
+            <div className="mp-empty-icon">◇</div>
+
+            <h3>
+              {search
+                ? "No matching products found"
+                : "Collections Coming Soon"}
+            </h3>
+
+            <p>
+              {search
+                ? "Try another search term or explore a different category."
+                : "Our marketplace is being prepared. No products are currently listed."}
+            </p>
+
+            {search && (
+              <button
+                type="button"
+                className="mp-btn mp-btn-outline"
+                onClick={() => {
+                  setSearch("");
+                  setActiveCategory("all");
+                }}
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mp-product-grid">
+            {filteredProducts.map((product) => (
+              <article
+                className="mp-product-card"
+                key={product.id}
+              >
+                {product.image && (
+                  <img
+                    src={product.image}
+                    alt={product.name || product.title || "Product"}
+                    className="mp-product-image"
+                    loading="lazy"
+                  />
+                )}
+
+                <div className="mp-product-info">
+                  <h3>{product.name || product.title}</h3>
+
+                  {product.description && (
+                    <p>{product.description}</p>
+                  )}
+
+                  {product.price != null && (
+                    <span className="mp-product-price">
+                      ₹{product.price}
+                    </span>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mp-section" id="mp-jewellery">
+        <div className="mp-info-card">
+          <span className="mp-eyebrow">MISHTIKA JEWELLERY</span>
+          <h2>Jewellery Delivered Across India</h2>
+
+          <p>
+            Discover artificial jewellery collections with
+            All-India availability.
+          </p>
+
+          <div className="mp-policy-note">
+            <span>✓</span>
+            Prepaid orders only
+          </div>
+
+          <div className="mp-policy-note">
+            <span>✓</span>
+            Cash on Delivery (COD) is not available
+          </div>
+        </div>
+      </section>
+
+      <section className="mp-section" id="mp-piercing">
+        <div className="mp-piercing-card">
+          <span className="mp-eyebrow">
+            PROFESSIONAL PIERCING
+          </span>
+
+          <h2>Professional Home-Service Piercing</h2>
+
+          <p>
+            Book home-service piercing from Seelampur Metro
+            Station, Delhi.
+          </p>
+
+          <div className="mp-piercing-details">
+            <div className="mp-detail-item">
+              <span>Starting Price</span>
+              <strong>₹300</strong>
+              <small>Jewellery excluded</small>
+            </div>
+
+            <div className="mp-detail-item">
+              <span>Travel Charge</span>
+              <strong>₹12/km</strong>
+              <small>Minimum ₹200</small>
+            </div>
+          </div>
+
+          <p className="mp-artist-note">
+            Final piercing price and service duration are
+            determined by the selected artist.
+          </p>
+
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mp-btn mp-btn-primary"
+          >
+            Enquire on WhatsApp
+          </a>
+        </div>
+      </section>
+
+      <section className="mp-section" id="mp-contact">
+        <div className="mp-contact-card">
+          <span className="mp-eyebrow">GET IN TOUCH</span>
+          <h2>Connect with MISHTIKA</h2>
+
+          <p>
+            For jewellery enquiries and piercing bookings,
+            contact us on WhatsApp.
+          </p>
+
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mp-btn mp-btn-primary"
+          >
+            +91 8788115968
+          </a>
+        </div>
+      </section>
+
+      <footer className="mp-footer">
+        <h2>MISHTIKA</h2>
+        <p>{config.brand.legalName}</p>
+        <p>© {new Date().getFullYear()} MISHTIKA. All rights reserved.</p>
+      </footer>
+
+      <nav className="mp-bottom-nav" aria-label="Mobile navigation">
+        <button
+          type="button"
+          className={activeTab === "home" ? "active" : ""}
+          onClick={() => {
+            setActiveTab("home");
+            scrollTo("home");
+          }}
+        >
+          <span>⌂</span>
+          Home
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === "categories" ? "active" : ""}
+          onClick={() => {
+            setActiveTab("categories");
+            scrollTo("mp-categories");
+          }}
+        >
+          <span>▦</span>
+          Categories
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === "piercing" ? "active" : ""}
+          onClick={() => {
+            setActiveTab("piercing");
+            scrollTo("mp-piercing");
+          }}
+        >
+          <span>◉</span>
+          Piercing
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === "contact" ? "active" : ""}
+          onClick={() => {
+            setActiveTab("contact");
+            scrollTo("mp-contact");
+          }}
+        >
+          <span>☏</span>
+          Contact
+        </button>
+      </nav>
+    </main>
+  );
+}
