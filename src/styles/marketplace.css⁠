@@ -1,48 +1,73 @@
 /* ==========================================================================
-   Marketplace Stylesheet (src/styles/marketplace.css)
+   MISHTIKA PREMIUM MARKETPLACE
+   File: src/styles/marketplace.css
+   Brand: Black & Metallic Gold
+   Responsive: Mobile / Tablet / Desktop
    ========================================================================== */
 
+/* 1. ROOT VARIABLES */
 :root {
-  --mp-bg: #f6f7f9;
-  --mp-surface: #ffffff;
-  --mp-surface-subtle: #f1f3f6;
-  --mp-text: #111827;
-  --mp-text-muted: #6b7280;
-  --mp-border: #e5e7eb;
-  --mp-primary: #2563eb;
-  --mp-primary-hover: #1d4ed8;
-  --mp-accent: #10b981;
-  --mp-danger: #ef4444;
-  --mp-warning: #b45309;
+  --mp-bg: #0b0b0b;
+  --mp-surface: #151515;
+  --mp-surface-subtle: #202020;
+
+  --mp-text: #f5f5f5;
+  --mp-text-muted: #a3a3a3;
+
+  --mp-border: #333333;
+
+  --mp-primary: #D4AF37;
+  --mp-primary-hover: #b8962e;
+
+  --mp-accent: #D4AF37;
+  --mp-danger: #dc2626;
+  --mp-warning: #D4AF37;
 
   --mp-radius-sm: 6px;
   --mp-radius-md: 12px;
   --mp-radius-lg: 16px;
   --mp-radius-pill: 9999px;
 
-  --mp-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05);
-  --mp-shadow-md: 0 6px 18px rgba(17, 24, 39, 0.08);
-  --mp-shadow-lg: 0 20px 40px rgba(17, 24, 39, 0.16);
+  --mp-shadow-sm: 0 1px 4px rgba(212,175,55,.08);
+  --mp-shadow-md: 0 6px 18px rgba(0,0,0,.3);
+  --mp-shadow-lg: 0 20px 40px rgba(0,0,0,.5);
 
   --mp-container: 1280px;
-  --mp-transition: 0.2s ease;
+  --mp-transition: .2s ease;
 }
 
-/* Base / Reset */
+/* 2. RESET */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body.marketplace-page {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--mp-bg);
+  min-height: 100vh;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+  background: var(--mp-bg);
   color: var(--mp-text);
   line-height: 1.5;
 }
 
+body.marketplace-page button,
+body.marketplace-page input,
+body.marketplace-page select {
+  font: inherit;
+}
+
+body.marketplace-page img {
+  max-width: 100%;
+}
+
+/* 3. CONTAINER */
 .mp-container {
   width: 100%;
   max-width: var(--mp-container);
@@ -50,13 +75,14 @@ body.marketplace-page {
   padding: 0 16px;
 }
 
-/* Header & Toolbar */
+/* 4. HEADER */
 .mp-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(10px);
+  background: rgba(11,11,11,.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--mp-border);
 }
 
@@ -69,8 +95,9 @@ body.marketplace-page {
 
 .mp-brand {
   font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--mp-text);
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--mp-primary);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -79,26 +106,32 @@ body.marketplace-page {
   flex: 1;
   display: flex;
   align-items: center;
+  min-width: 0;
   background: var(--mp-surface-subtle);
   border: 1px solid var(--mp-border);
   border-radius: var(--mp-radius-pill);
-  padding: 4px 6px 4px 16px;
-  transition: border-color var(--mp-transition), box-shadow var(--mp-transition);
+  padding: 5px 7px 5px 16px;
+  transition: border-color var(--mp-transition),
+    box-shadow var(--mp-transition);
 }
 
 .mp-search:focus-within {
-  background: var(--mp-surface);
   border-color: var(--mp-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 3px rgba(212,175,55,.12);
 }
 
 .mp-search input {
   flex: 1;
-  border: none;
+  min-width: 0;
+  border: 0;
+  outline: 0;
   background: transparent;
-  outline: none;
-  font-size: 0.95rem;
   color: var(--mp-text);
+  font-size: .95rem;
+}
+
+.mp-search input::placeholder {
+  color: var(--mp-text-muted);
 }
 
 .mp-header-actions {
@@ -107,25 +140,28 @@ body.marketplace-page {
   gap: 10px;
 }
 
-/* Buttons */
+/* 5. BUTTONS */
 .mp-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 10px 16px;
-  font-size: 0.9rem;
+  min-height: 40px;
+  font-size: .9rem;
   font-weight: 600;
   border-radius: var(--mp-radius-md);
   border: 1px solid transparent;
   cursor: pointer;
   text-decoration: none;
-  transition: background-color var(--mp-transition), color var(--mp-transition), border-color var(--mp-transition);
+  transition: background var(--mp-transition),
+    color var(--mp-transition),
+    border-color var(--mp-transition);
 }
 
 .mp-btn-primary {
   background: var(--mp-primary);
-  color: #ffffff;
+  color: #111;
 }
 
 .mp-btn-primary:hover {
@@ -139,22 +175,30 @@ body.marketplace-page {
 }
 
 .mp-btn-secondary:hover {
-  background: var(--mp-surface-subtle);
+  border-color: var(--mp-primary);
+  color: var(--mp-primary);
 }
 
 .mp-btn-sm {
+  min-height: 34px;
   padding: 7px 12px;
-  font-size: 0.82rem;
+  font-size: .82rem;
   border-radius: var(--mp-radius-sm);
 }
 
-/* Category Pills */
+.mp-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* 6. CATEGORY PILLS */
 .mp-categories {
   display: flex;
   gap: 8px;
   padding: 14px 0;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mp-categories::-webkit-scrollbar {
@@ -168,27 +212,27 @@ body.marketplace-page {
   border: 1px solid var(--mp-border);
   background: var(--mp-surface);
   color: var(--mp-text-muted);
-  font-size: 0.875rem;
+  font-size: .875rem;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--mp-transition);
 }
 
 .mp-chip:hover {
-  color: var(--mp-text);
-  border-color: #cbd5e1;
+  color: var(--mp-primary);
+  border-color: var(--mp-primary);
 }
 
 .mp-chip.is-active {
-  background: var(--mp-text);
-  color: #ffffff;
-  border-color: var(--mp-text);
+  background: var(--mp-primary);
+  color: #111;
+  border-color: var(--mp-primary);
 }
 
-/* Layout: Sidebar + Catalog */
+/* 7. MARKETPLACE LAYOUT */
 .mp-layout {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 260px minmax(0, 1fr);
   gap: 24px;
   padding: 16px 0 48px;
   align-items: start;
@@ -213,16 +257,16 @@ body.marketplace-page {
 .mp-filter-group:last-child {
   padding-bottom: 0;
   margin-bottom: 0;
-  border-bottom: none;
+  border-bottom: 0;
 }
 
 .mp-filter-title {
   margin: 0 0 10px;
-  font-size: 0.85rem;
+  font-size: .85rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mp-text-muted);
+  letter-spacing: .04em;
+  color: var(--mp-primary);
 }
 
 .mp-price-inputs {
@@ -231,18 +275,30 @@ body.marketplace-page {
   gap: 8px;
 }
 
+/* 8. INPUTS */
 .mp-input,
 .mp-select {
   width: 100%;
-  padding: 8px 10px;
+  min-width: 0;
+  padding: 9px 10px;
   border: 1px solid var(--mp-border);
   border-radius: var(--mp-radius-sm);
-  background: var(--mp-surface);
+  background: var(--mp-surface-subtle);
   color: var(--mp-text);
-  font-size: 0.875rem;
+  font-size: .875rem;
 }
 
-/* Toolbar & Meta */
+.mp-input::placeholder {
+  color: var(--mp-text-muted);
+}
+
+.mp-input:focus,
+.mp-select:focus {
+  outline: 2px solid var(--mp-primary);
+  outline-offset: 2px;
+}
+
+/* 9. TOOLBAR */
 .mp-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -253,37 +309,43 @@ body.marketplace-page {
 }
 
 .mp-result-count {
-  font-size: 0.9rem;
+  font-size: .9rem;
   color: var(--mp-text-muted);
 }
 
-/* Product Grid */
+/* 10. PRODUCT GRID */
 .mp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns:
+    repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 18px;
 }
 
+/* 11. PRODUCT CARD */
 .mp-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   background: var(--mp-surface);
   border: 1px solid var(--mp-border);
   border-radius: var(--mp-radius-lg);
   overflow: hidden;
   box-shadow: var(--mp-shadow-sm);
-  transition: transform var(--mp-transition), box-shadow var(--mp-transition);
+  transition: transform var(--mp-transition),
+    border-color var(--mp-transition),
+    box-shadow var(--mp-transition);
 }
 
 .mp-card:hover {
   transform: translateY(-3px);
+  border-color: rgba(212,175,55,.5);
   box-shadow: var(--mp-shadow-md);
 }
 
 .mp-card-media {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1 / 1;
   background: var(--mp-surface-subtle);
   overflow: hidden;
 }
@@ -293,42 +355,59 @@ body.marketplace-page {
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: transform .3s ease;
 }
 
+.mp-card:hover .mp-card-media img {
+  transform: scale(1.04);
+}
+
+/* 12. PRODUCT BADGES */
 .mp-badge {
   position: absolute;
   top: 10px;
   left: 10px;
   padding: 4px 9px;
   border-radius: var(--mp-radius-pill);
-  font-size: 0.72rem;
+  font-size: .72rem;
   font-weight: 700;
-  color: #ffffff;
-  background: var(--mp-text);
+  color: #111;
+  background: var(--mp-primary);
 }
 
 .mp-badge--sale {
   background: var(--mp-danger);
+  color: #fff;
 }
 
 .mp-badge--new {
-  background: var(--mp-accent);
+  background: var(--mp-primary);
+  color: #111;
 }
 
+/* 13. WISHLIST */
 .mp-wishlist-btn {
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--mp-radius-pill);
   border: 1px solid var(--mp-border);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(20,20,20,.94);
+  color: var(--mp-primary);
   cursor: pointer;
   display: grid;
   place-items: center;
+  transition: all var(--mp-transition);
 }
 
+.mp-wishlist-btn:hover {
+  background: var(--mp-primary);
+  color: #111;
+}
+
+/* 14. PRODUCT BODY */
 .mp-card-body {
   display: flex;
   flex-direction: column;
@@ -338,25 +417,25 @@ body.marketplace-page {
 }
 
 .mp-seller {
-  font-size: 0.78rem;
+  font-size: .78rem;
   color: var(--mp-text-muted);
 }
 
 .mp-card-title {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: .98rem;
   font-weight: 600;
   color: var(--mp-text);
-  line-clamp: 2;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   overflow: hidden;
 }
 
 .mp-rating {
-  font-size: 0.82rem;
-  color: var(--mp-warning);
+  font-size: .82rem;
+  color: var(--mp-primary);
   font-weight: 600;
 }
 
@@ -364,17 +443,18 @@ body.marketplace-page {
   margin-top: auto;
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .mp-price {
   font-size: 1.1rem;
   font-weight: 700;
-  color: var(--mp-text);
+  color: var(--mp-primary);
 }
 
 .mp-price-compare {
-  font-size: 0.85rem;
+  font-size: .85rem;
   color: var(--mp-text-muted);
   text-decoration: line-through;
 }
@@ -386,7 +466,11 @@ body.marketplace-page {
   padding-top: 6px;
 }
 
-/* Empty State */
+.mp-card-actions .mp-btn {
+  flex: 1;
+}
+
+/* 15. EMPTY STATE */
 .mp-empty {
   text-align: center;
   padding: 56px 24px;
@@ -396,82 +480,90 @@ body.marketplace-page {
   color: var(--mp-text-muted);
 }
 
-/* Cart / Modal Drawer */
+.mp-empty h2 {
+  color: var(--mp-primary);
+}
+
+/* 16. CART BACKDROP */
 .mp-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(17, 24, 39, 0.5);
-  display: none;
+  background: rgba(0,0,0,.65);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .25s ease,
+    visibility .25s ease;
 }
 
 .mp-backdrop.is-open {
-  display: block;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
+/* 17. CART DRAWER */
 .mp-drawer {
   position: fixed;
   top: 0;
   right: 0;
   z-index: 70;
   width: min(420px, 100vw);
+  height: 100vh;
   height: 100dvh;
   background: var(--mp-surface);
+  border-left: 1px solid var(--mp-border);
   box-shadow: var(--mp-shadow-lg);
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
-  transition: transform 0.25s ease;
+  visibility: hidden;
+  transition: transform .25s ease,
+    visibility .25s ease;
 }
 
 .mp-drawer.is-open {
   transform: translateX(0);
+  visibility: visible;
 }
 
 .mp-drawer-header,
 .mp-drawer-footer {
   padding: 16px 20px;
-  border-style: solid;
   border-color: var(--mp-border);
+  border-style: solid;
 }
 
 .mp-drawer-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-width: 0 0 1px 0;
+  border-width: 0 0 1px;
 }
 
 .mp-drawer-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 16px 20px;
 }
 
 .mp-drawer-footer {
-  border-width: 1px 0 0 0;
+  border-width: 1px 0 0;
 }
 
-/* Focus & Reduced Motion */
+/* 18. ACCESSIBILITY */
 .mp-btn:focus-visible,
 .mp-chip:focus-visible,
 .mp-wishlist-btn:focus-visible,
 .mp-input:focus-visible,
 .mp-select:focus-visible {
   outline: 2px solid var(--mp-primary);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
-}
-
-/* Responsive */
+/* 19. TABLET */
 @media (max-width: 900px) {
   .mp-layout {
     grid-template-columns: 1fr;
@@ -482,10 +574,26 @@ body.marketplace-page {
   }
 }
 
+/* 20. MOBILE */
 @media (max-width: 600px) {
+  .mp-container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
   .mp-header-inner {
     flex-wrap: wrap;
+    gap: 10px;
     padding: 10px 0;
+  }
+
+  .mp-brand {
+    font-size: 1.1rem;
+  }
+
+  .mp-header-actions {
+    margin-left: auto;
+    gap: 6px;
   }
 
   .mp-search {
@@ -493,8 +601,75 @@ body.marketplace-page {
     flex-basis: 100%;
   }
 
+  .mp-layout {
+    gap: 16px;
+    padding-top: 10px;
+  }
+
   .mp-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .mp-card-body {
+    padding: 10px;
+    gap: 7px;
+  }
+
+  .mp-card-title {
+    font-size: .88rem;
+  }
+
+  .mp-price {
+    font-size: 1rem;
+  }
+
+  .mp-card-actions {
+    gap: 6px;
+  }
+
+  .mp-card-actions .mp-btn {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .mp-sidebar {
+    padding: 14px;
+  }
+
+  .mp-drawer {
+    width: 100%;
+  }
+}
+
+/* 21. SMALL MOBILE */
+@media (max-width: 360px) {
+  .mp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mp-card-body {
+    padding: 8px;
+  }
+
+  .mp-card-title {
+    font-size: .82rem;
+  }
+
+  .mp-btn {
+    padding: 8px 10px;
+  }
+}
+
+/* 22. REDUCED MOTION */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
