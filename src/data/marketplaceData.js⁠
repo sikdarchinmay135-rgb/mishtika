@@ -1,0 +1,56 @@
+export const BRAND_INFO = {
+  name: "MISHTIKA",
+  officialName: "MISHTIKA ARTIFICIAL JEWELLERY AND PIERCING",
+  tagline: "Your Style. Your Beauty. Your Identity.",
+  whatsappNumber: "918788115968",
+  serviceOrigin: "Seelampur Metro Station, Delhi",
+  serviceArea: "Home Service — Delhi",
+  minHomeServiceFee: 200,
+  orderPolicy: "All-India Jewellery Orders: Prepaid Only (COD Disabled)",
+  theme: {
+    background: "#0A0A0A",
+    surface: "#141414",
+    accent: "#D4AF37",
+    textPrimary: "#F8F8F8",
+    textMuted: "#B0B0B0",
+  },
+};
+
+export const MARKETPLACE_CATEGORIES = [
+  { id: "jewellery", name: "Jewellery", icon: "💎", type: "product", prepaidOnly: true, codEnabled: false },
+  { id: "piercing", name: "Piercing", icon: "✨", type: "service", minHomeServiceFee: 200 },
+  { id: "fashion-clothing", name: "Fashion & Clothing", icon: "👗", type: "product" },
+  { id: "beauty-skincare", name: "Beauty & Skincare", icon: "🧴", type: "product" },
+  { id: "makeup", name: "Makeup", icon: "💄", type: "product" },
+  { id: "perfumes", name: "Perfumes", icon: "🌸", type: "product" },
+  { id: "mens-collection", name: "Men’s Collection", icon: "🧥", type: "product" },
+  { id: "womens-collection", name: "Women’s Collection", icon: "👠", type: "product" },
+  { id: "kids-collection", name: "Kids Collection", icon: "🧸", type: "product" },
+  { id: "hair-grooming", name: "Hair & Grooming", icon: "✂️", type: "product" },
+  { id: "nail-studio", name: "Nail Studio", icon: "💅", type: "service", minHomeServiceFee: 200 },
+  { id: "tattoo", name: "Tattoo", icon: "🖋️", type: "service", minHomeServiceFee: 200 },
+  { id: "watches", name: "Watches", icon: "⌚", type: "product" },
+  { id: "bags-wallets", name: "Bags & Wallets", icon: "👜", type: "product" },
+  { id: "footwear", name: "Footwear", icon: "🥿", type: "product" },
+  { id: "sunglasses", name: "Sunglasses", icon: "🕶️", type: "product" },
+  { id: "gifts", name: "Gifts", icon: "🎁", type: "product" },
+  { id: "lifestyle-home", name: "Lifestyle & Home", icon: "🕯️", type: "product" },
+  { id: "personal-care", name: "Personal Care", icon: "🧼", type: "product" },
+  { id: "health-wellness", name: "Health & Wellness", icon: "🌿", type: "product" },
+];
+
+export const SHOWCASE_SECTIONS = [
+  { id: "trending", title: "Trending Now", subtitle: "Managed via Admin Panel — no fake items" },
+  { id: "new-arrivals", title: "New Arrivals", subtitle: "Verified catalog drops only" },
+  { id: "premium", title: "Premium Collection", subtitle: "Matte Black & Gold (#D4AF37) lineup" },
+  { id: "best-sellers", title: "Best Sellers", subtitle: "Real orders & verified ratings only" },
+  { id: "gift-store", title: "Gift Store", subtitle: "Prepaid All-India delivery (COD disabled)" },
+];
+
+export const MOBILE_BOTTOM_NAV = [
+  { id: "home", label: "Home", icon: "⌂" },
+  { id: "categories", label: "Categories", icon: "⊞" },
+  { id: "cart", label: "Cart", icon: "🛒" },
+  { id: "wishlist", label: "Wishlist", icon: "♡" },
+  { id: "account", label: "Account", icon: "👤" },
+];
