@@ -21,12 +21,7 @@ function AdminRoute() {
 export default function App() {
   const isAdminRoute =
     window.location.hash === "#admin" ||
-    window.location.pathname === "/admin" ||
-    window.location.pathname === "/admin/";
+    window.location.pathname === "/admin";
 
-  if (isAdminRoute) {
-    return <AdminRoute />;
-  }
-
-  return <MarketplaceHome />;
+  return isAdminRoute ? <AdminRoute /> : <MarketplaceHome />;
 }
