@@ -1,9 +1,9 @@
 import React from "react";
-import MarketplaceHome from "./components/MarketplaceHome";
-import OwnerAdminGate from "./components/OwnerAdminGate";
-import OwnerAdminLogin from "./components/OwnerAdminLogin";
-import MFAEnrollment from "./components/MFAEnrollment";
-import MFAVerification from "./components/MFAVerification";
+import MarketplaceHome from "./components/MarketplaceHome.jsx";
+import OwnerAdminGate from "./components/OwnerAdminGate.jsx";
+import OwnerAdminLogin from "./components/OwnerAdminLogin.jsx";
+import MFAEnrollment from "./components/MFAEnrollment.jsx";
+import MFAVerification from "./components/MFAVerification.jsx";
 import { supabase } from "./lib/supabase";
 import "./styles/marketplace.css";
 
