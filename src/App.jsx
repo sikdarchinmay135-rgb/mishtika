@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import OwnerAdminLogin from "./components/OwnerAdminLogin";
 import OwnerAdminGate from "./components/OwnerAdminGate";
-import { supabase } from "./lib/supabase";
-
+import { supabase } from "./components/lib/supabase";
 const DEFAULT_PIERCINGS = [
   "Ear Piercing",
   "Nose Piercing",
