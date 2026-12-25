@@ -1,4 +1,9 @@
-import React, { useCallback, useState } from "react";
+
+import React, {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import MarketplaceHome from "./components/MarketplaceHome.jsx";
 import OwnerAdminLogin from "./components/OwnerAdminLogin.jsx";
@@ -42,16 +47,12 @@ function OwnerAdminApp() {
       const messages = {
         ADMIN_SECURITY_NOT_CONFIGURED:
           "Staging Owner Admin security is not configured.",
-
         WRONG_SUPABASE_PROJECT:
           "Wrong Supabase project.",
-
         INVALID_ACCESS_TOKEN:
           "Please sign in again.",
-
         AAL2_REQUIRED:
           "Verified authenticator MFA is required.",
-
         OWNER_ADMIN_NOT_AUTHORIZED:
           "This account is not approved as Owner Admin.",
       };
@@ -98,10 +99,187 @@ function OwnerAdminApp() {
         </button>
       }
     >
-      <OwnerAdminDashboard
-        onSignOut={handleSignOut}
-      />
+      <OwnerAdminDashboard onSignOut={handleSignOut} />
     </OwnerAdminGate>
+  );
+}
+
+function CustomerMarketplace() {
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([
+    "All",
+    "Artificial Jewellery",
+  ]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMarketplace() {
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        const { data: categoryRows, error: categoryError } =
+          await supabase
+            .from("categories")
+            .select("id, name, category_type, parent_id, sort_order")
+            .eq("active", true)
+            .eq("category_type", "product")
+            .order("sort_order", { ascending: true });
+
+        if (categoryError) {
+          throw categoryError;
+        }
+
+        const allCategories = categoryRows || [];
+
+        const jewelleryRoot = allCategories.find(
+          (category) =>
+            category.name?.trim().toLowerCase() === "jewellery" &&
+            category.parent_id === null
+        );
+
+        if (!jewelleryRoot) {
+          throw new Error(
+            "Active Jewellery category was not found."
+          );
+        }
+
+        const jewelleryCategories = [
+          jewelleryRoot,
+          ...allCategories.filter(
+            (category) =>
+              category.parent_id === jewelleryRoot.id
+          ),
+        ];
+
+        const categoryIds = jewelleryCategories.map(
+          (category) => category.id
+        );
+
+        const categoryNameById = new Map(
+          jewelleryCategories.map((category) => [
+            category.id,
+            category.id === jewelleryRoot.id
+              ? "Artificial Jewellery"
+              : category.name,
+          ])
+        );
+
+        const categoryButtons = [
+          "All",
+          "Artificial Jewellery",
+          ...jewelleryCategories
+            .filter(
+              (category) => category.id !== jewelleryRoot.id
+            )
+            .map((category) => category.name),
+        ];
+
+        const { data: productRows, error: productError } =
+          await supabase
+            .from("products")
+            .select(
+              "id, category_id, name, description, price, stock, image_url, active"
+            )
+            .eq("active", true)
+            .in("category_id", categoryIds)
+            .order("created_at", { ascending: false });
+
+        if (productError) {
+          throw productError;
+        }
+
+        const marketplaceProducts = (productRows || []).map(
+          (product) => ({
+            id: product.id,
+            name: product.name,
+            title: product.name,
+            category:
+              categoryNameById.get(product.category_id) ||
+              "Artificial Jewellery",
+            type: "Jewellery",
+            description: product.description || "",
+            price: Number(product.price),
+            selling_price: Number(product.price),
+            stock: product.stock,
+            image: product.image_url || "",
+            image_url: product.image_url || "",
+          })
+        );
+
+        if (!cancelled) {
+          setCategories(categoryButtons);
+          setProducts(marketplaceProducts);
+        }
+      } catch (error) {
+        console.error("MISHTIKA marketplace loading error:", error);
+
+        if (!cancelled) {
+          setLoadError(
+            error?.message ||
+              "Unable to load the jewellery catalogue."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadMarketplace();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#0b0b0b",
+          color: "#d4af37",
+          fontFamily: "Arial, sans-serif",
+          textAlign: "center",
+        }}
+      >
+        <div>
+          <h2>MISHTIKA</h2>
+          <p>Loading Jewellery Collection...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {loadError && (
+        <div
+          role="alert"
+          style={{
+            padding: "12px 16px",
+            background: "#2a1717",
+            color: "#ffb5b5",
+            textAlign: "center",
+            fontSize: "13px",
+          }}
+        >
+          Catalogue loading failed: {loadError}
+        </div>
+      )}
+
+      <MarketplaceHome
+        listings={products}
+        categories={categories}
+      />
+    </>
   );
 }
 
@@ -116,6 +294,6 @@ export default function App() {
   return isAdminRoute ? (
     <OwnerAdminApp />
   ) : (
-    <MarketplaceHome />
+    <CustomerMarketplace />
   );
 }
