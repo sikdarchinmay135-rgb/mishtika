@@ -6,6 +6,7 @@ import React, {
 } from "react";
 
 import MarketplaceHome from "./components/MarketplaceHome.jsx";
+import ArtistRegistration from "./components/ArtistRegistration.jsx";
 import OwnerAdminLogin from "./components/OwnerAdminLogin.jsx";
 import OwnerAdminGate from "./components/OwnerAdminGate.jsx";
 import OwnerAdminDashboard from "./components/OwnerAdminDashboard.jsx";
@@ -291,9 +292,16 @@ export default function App() {
     path === "/owner-admin" ||
     path === "/admin";
 
-  return isAdminRoute ? (
-    <OwnerAdminApp />
-  ) : (
-    <CustomerMarketplace />
-  );
+  const isArtistRegistrationRoute =
+    path === "/artist-registration";
+
+  if (isAdminRoute) {
+    return <OwnerAdminApp />;
+  }
+
+  if (isArtistRegistrationRoute) {
+    return <ArtistRegistration />;
+  }
+
+  return <CustomerMarketplace />;
 }
