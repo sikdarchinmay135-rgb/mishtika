@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from "react";
 
 const WHATSAPP_NUMBER = "918788115968";
@@ -87,6 +86,7 @@ const FEMALE_MODEL =
 
 export default function MarketplaceHome({
   listings = PRODUCTS,
+  categories = CATEGORIES,
   onSelectListing,
   onCheckout,
   onBookPiercing,
@@ -105,6 +105,21 @@ export default function MarketplaceHome({
     address: "",
     pinCode: "",
   });
+
+  const availableCategories = useMemo(() => {
+    const source = Array.isArray(categories) ? categories : CATEGORIES;
+    const normalized = source
+      .map((category) =>
+        typeof category === "string"
+          ? category
+          : category?.name || category?.title || ""
+      )
+      .filter(Boolean);
+
+    return normalized.includes("All")
+      ? normalized
+      : ["All", ...normalized];
+  }, [categories]);
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -131,16 +146,24 @@ export default function MarketplaceHome({
   const cartTotal = useMemo(() => {
     return cart.reduce((total, item) => {
       const price = Number(item.price ?? item.selling_price ?? 0);
-      return total + (Number.isFinite(price) ? price : 0) * item.quantity;
+      return (
+        total +
+        (Number.isFinite(price) ? price : 0) * item.quantity
+      );
     }, 0);
   }, [cart]);
 
-  const hasCartPrices = cart.length > 0 &&
-    cart.every((item) =>
-      Number.isFinite(Number(item.price ?? item.selling_price)) &&
-      Number(item.price ?? item.selling_price) >= 0 &&
-      (item.price != null || item.selling_price != null)
-    );
+  const hasCartPrices =
+    cart.length > 0 &&
+    cart.every((item) => {
+      const price = item.price ?? item.selling_price;
+
+      return (
+        price != null &&
+        Number.isFinite(Number(price)) &&
+        Number(price) >= 0
+      );
+    });
 
   const scrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({
@@ -357,6 +380,11 @@ export default function MarketplaceHome({
           background: var(--gold-light);
         }
 
+        .ms-gold-btn:disabled {
+          opacity: .5;
+          cursor: not-allowed;
+        }
+
         .ms-outline-btn {
           border: 1px solid var(--gold);
           border-radius: 5px;
@@ -366,8 +394,6 @@ export default function MarketplaceHome({
           font-weight: 700;
           cursor: pointer;
         }
-
-        /* HERO WITH TWO MODELS */
 
         .ms-hero {
           position: relative;
@@ -776,16 +802,8 @@ export default function MarketplaceHome({
 
       <section className="ms-hero" id="home">
         <div className="ms-hero-models" aria-hidden="true">
-          <img
-            src={MALE_MODEL}
-            alt=""
-            loading="eager"
-          />
-          <img
-            src={FEMALE_MODEL}
-            alt=""
-            loading="eager"
-          />
+          <img src={MALE_MODEL} alt="" loading="eager" />
+          <img src={FEMALE_MODEL} alt="" loading="eager" />
         </div>
 
         <div className="ms-hero-content">
@@ -848,7 +866,7 @@ export default function MarketplaceHome({
             />
 
             <div className="ms-category-row">
-              {CATEGORIES.map((category) => (
+              {availableCategories.map((category) => (
                 <button
                   key={category}
                   className={`ms-category ${
@@ -932,10 +950,8 @@ export default function MarketplaceHome({
                   {selectedProduct.name || selectedProduct.title}
                 </h2>
 
-                {(
-                  selectedProduct.image ||
-                  selectedProduct.image_url
-                ) && (
+                {(selectedProduct.image ||
+                  selectedProduct.image_url) && (
                   <div className="ms-card-image">
                     <img
                       src={
