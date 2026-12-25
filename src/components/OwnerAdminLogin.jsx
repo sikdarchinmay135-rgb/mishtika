@@ -7,6 +7,8 @@ export default function OwnerAdminLogin({
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -22,12 +24,31 @@ export default function OwnerAdminLogin({
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    if (!supabase) return;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY" && session?.user) {
+        setUser(session.user);
+        setPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setError("");
+        setMessage("Set your new account password.");
+        setStage("update-password");
+      }
+    });
+
     return () => {
+      subscription.unsubscribe();
       setPassword("");
       setOtp("");
       setManualSecret("");
+      setNewPassword("");
+      setConfirmPassword("");
     };
-  }, []);
+  }, [supabase]);
 
   function clearMessages() {
     setError("");
@@ -126,10 +147,94 @@ export default function OwnerAdminLogin({
       setUser(data.user);
       setPassword("");
 
-      await inspectMFA(data.user);
+      await inspectMFA();
     } catch (err) {
       setError(err.message || "Login failed.");
       setStage("login");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotPassword(event) {
+    event.preventDefault();
+
+    if (!supabase || loading) return;
+
+    if (!email.trim()) {
+      setError("Enter your registered Supabase email first.");
+      return;
+    }
+
+    setLoading(true);
+    clearMessages();
+
+    try {
+      const redirectTo =
+        `${window.location.origin}/owner-admin`;
+
+      const { error: resetError } =
+        await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          { redirectTo }
+        );
+
+      if (resetError) throw resetError;
+
+      setMessage(
+        "If this email belongs to an account, a password reset link has been sent. Check your inbox."
+      );
+
+      setStage("reset-sent");
+    } catch (err) {
+      setError(
+        err.message || "Password reset request failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleUpdatePassword(event) {
+    event.preventDefault();
+
+    if (!supabase || loading) return;
+
+    if (newPassword.length < 12) {
+      setError("Password must contain at least 12 characters.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+    clearMessages();
+
+    try {
+      const { error: updateError } =
+        await supabase.auth.updateUser({
+          password: newPassword,
+        });
+
+      if (updateError) throw updateError;
+
+      setNewPassword("");
+      setConfirmPassword("");
+
+      await supabase.auth.signOut();
+
+      setUser(null);
+      setStage("login");
+      setMessage(
+        "Password updated successfully. Sign in using your new password."
+      );
+    } catch (err) {
+      setError(
+        err.message || "Unable to update password."
+      );
     } finally {
       setLoading(false);
     }
@@ -173,7 +278,9 @@ export default function OwnerAdminLogin({
         await startEnrollment();
       }
     } catch (err) {
-      setError(err.message || "Unable to inspect MFA factors.");
+      setError(
+        err.message || "Unable to inspect MFA factors."
+      );
       setStage("error");
     } finally {
       setLoading(false);
@@ -233,7 +340,9 @@ export default function OwnerAdminLogin({
       if (challengeError) throw challengeError;
 
       if (!challenge?.id) {
-        throw new Error("MFA challenge creation failed.");
+        throw new Error(
+          "MFA challenge creation failed."
+        );
       }
 
       const {
@@ -288,6 +397,8 @@ export default function OwnerAdminLogin({
       setFactorId("");
       setOtp("");
       setPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
       setQrCode("");
       setManualSecret("");
       setStage("login");
@@ -303,7 +414,9 @@ export default function OwnerAdminLogin({
     return (
       <section className="owner-admin-login">
         <h2>MISHTIKA Owner Admin</h2>
-        <p role="alert">Supabase client is not configured.</p>
+        <p role="alert">
+          Supabase client is not configured.
+        </p>
       </section>
     );
   }
@@ -352,7 +465,9 @@ export default function OwnerAdminLogin({
             type="password"
             autoComplete="current-password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) =>
+              setPassword(event.target.value)
+            }
             required
           />
 
@@ -362,7 +477,143 @@ export default function OwnerAdminLogin({
           >
             {loading ? "Authenticating..." : "Login"}
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearMessages();
+              setStage("forgot-password");
+            }}
+            disabled={loading}
+          >
+            Forgot Password?
+          </button>
         </form>
+      )}
+
+      {stage === "forgot-password" && (
+        <section>
+          <h3>Reset Password</h3>
+          <p>
+            Enter your registered Supabase email. A secure
+            password reset link will be sent if the account
+            exists.
+          </p>
+
+          <form onSubmit={handleForgotPassword}>
+            <label htmlFor="reset-email">
+              Registered Email
+            </label>
+
+            <input
+              id="reset-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) =>
+                setEmail(event.target.value)
+              }
+              required
+            />
+
+            <button
+              type="submit"
+              disabled={loading || !email.trim()}
+            >
+              {loading
+                ? "Sending..."
+                : "Send Reset Link"}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearMessages();
+              setStage("login");
+            }}
+            disabled={loading}
+          >
+            Back to Login
+          </button>
+        </section>
+      )}
+
+      {stage === "reset-sent" && (
+        <section>
+          <h3>Check Your Email</h3>
+          <p>
+            If the account exists, Supabase has sent a
+            password reset link.
+          </p>
+          <p>
+            Open the link on this same staging website
+            to set your new password.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearMessages();
+              setStage("login");
+            }}
+          >
+            Back to Login
+          </button>
+        </section>
+      )}
+
+      {stage === "update-password" && (
+        <section>
+          <h3>Set New Password</h3>
+
+          <form onSubmit={handleUpdatePassword}>
+            <label htmlFor="new-owner-password">
+              New Password
+            </label>
+
+            <input
+              id="new-owner-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              value={newPassword}
+              onChange={(event) =>
+                setNewPassword(event.target.value)
+              }
+              required
+            />
+
+            <label htmlFor="confirm-owner-password">
+              Confirm New Password
+            </label>
+
+            <input
+              id="confirm-owner-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              value={confirmPassword}
+              onChange={(event) =>
+                setConfirmPassword(event.target.value)
+              }
+              required
+            />
+
+            <button
+              type="submit"
+              disabled={
+                loading ||
+                newPassword.length < 12 ||
+                !confirmPassword
+              }
+            >
+              {loading
+                ? "Updating..."
+                : "Update Password"}
+            </button>
+          </form>
+        </section>
       )}
 
       {stage === "enroll" && (
@@ -476,6 +727,16 @@ export default function OwnerAdminLogin({
             Owner Admin access is blocked until authentication
             and authorization succeed.
           </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearMessages();
+              setStage("login");
+            }}
+          >
+            Back to Login
+          </button>
         </section>
       )}
 
