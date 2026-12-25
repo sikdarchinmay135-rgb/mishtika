@@ -1,8 +1,5 @@
-
 import React, { useMemo, useState } from "react";
-
 const WHATSAPP_NUMBER = "918788115968";
-
 const CATEGORIES = [
   "All",
   "Artificial Jewellery",
@@ -10,9 +7,7 @@ const CATEGORIES = [
   "Nose Pins",
   "Rings",
   "Necklaces",
-  "Piercing",
 ];
-
 const PRODUCTS = [
   {
     id: 1,
@@ -52,16 +47,6 @@ const PRODUCTS = [
   },
   {
     id: 5,
-    name: "Professional Ear Piercing",
-    category: "Piercing",
-    type: "Service",
-    description:
-      "Professional piercing with sterile, single-use supplies.",
-    image:
-      "https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    id: 6,
     name: "Premium Jewellery Collection",
     category: "Artificial Jewellery",
     type: "Jewellery",
@@ -70,7 +55,6 @@ const PRODUCTS = [
       "https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=900&q=85",
   },
 ];
-
 const SERVICES = [
   {
     name: "Standard Lobe",
@@ -89,69 +73,131 @@ const SERVICES = [
     description: "Professional septum piercing.",
   },
 ];
-
 export default function MarketplaceHome({
   listings = PRODUCTS,
   onSelectListing,
-  onCreateListing,
+  onCheckout,
+  onBookPiercing,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
-  const [savedIds, setSavedIds] = useState(() => new Set());
-
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [selectedService, setSelectedService] = useState("");
+  const [complaint, setComplaint] = useState("");
+  const [booking, setBooking] = useState({
+    name: "",
+    phone: "",
+    date: "",
+    address: "",
+    pinCode: "",
+  });
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-
     return listings.filter((item) => {
       const category = item.category || "";
       const name = item.name || item.title || "";
       const description = item.description || "";
-
       const matchesCategory =
         selectedCategory === "All" ||
-        category === selectedCategory ||
-        (selectedCategory === "Artificial Jewellery" &&
-          item.type === "Jewellery");
-
+        category === selectedCategory;
       const matchesSearch =
         !query ||
         name.toLowerCase().includes(query) ||
         category.toLowerCase().includes(query) ||
         description.toLowerCase().includes(query);
-
       return matchesCategory && matchesSearch;
     });
   }, [listings, searchQuery, selectedCategory]);
-
-  const toggleSave = (id) => {
-    setSavedIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  const scrollTo = (id) => {
+    document.getElementById(id)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
     });
   };
-
-  const openWhatsApp = (message) => {
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-      message
-    )}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
   const selectProduct = (item) => {
-    if (onSelectListing) {
-      onSelectListing(item);
-      return;
-    }
-
-    openWhatsApp(
-      `Hello MISHTIKA, I am interested in ${
-        item.name || item.title
-      }. Please share details.`
+    setSelectedProduct(item);
+    onSelectListing?.(item);
+    scrollTo("product-details");
+  };
+  const addToCart = (item) => {
+    setCart((previous) => {
+      const existing = previous.find((product) => product.id === item.id);
+      if (existing) {
+        return previous.map((product) =>
+          product.id === item.id
+            ? { ...product, quantity: product.quantity + 1 }
+            : product
+        );
+      }
+      return [...previous, { ...item, quantity: 1 }];
+    });
+    setSelectedProduct(null);
+    scrollTo("cart");
+  };
+  const updateQuantity = (id, amount) => {
+    setCart((previous) =>
+      previous
+        .map((item) =>
+          item.id === id
+            ? { ...item, quantity: item.quantity + amount }
+            : item
+        )
+        .filter((item) => item.quantity > 0)
     );
   };
-
+  const submitCheckout = () => {
+    if (!cart.length) {
+      alert("Your cart is empty.");
+      return;
+    }
+    if (!onCheckout) {
+      alert(
+        "Prepaid checkout is not connected yet. Please connect the secure website checkout system."
+      );
+      return;
+    }
+    onCheckout(cart);
+  };
+  const submitBooking = (event) => {
+    event.preventDefault();
+    if (!selectedService) {
+      alert("Please select a piercing service.");
+      return;
+    }
+    if (!/^[0-9]{10}$/.test(booking.phone)) {
+      alert("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(booking.pinCode)) {
+      alert("Please enter a valid 6-digit PIN code.");
+      return;
+    }
+    if (!onBookPiercing) {
+      alert(
+        "Online booking system is not connected yet. Your booking has not been submitted."
+      );
+      return;
+    }
+    onBookPiercing({
+      ...booking,
+      service: selectedService,
+    });
+  };
+  const submitComplaint = () => {
+    if (!complaint.trim()) {
+      alert("Please write your complaint first.");
+      return;
+    }
+    const message = encodeURIComponent(
+      `MISHTIKA Customer Complaint:\n\n${complaint.trim()}`
+    );
+    window.open(
+      `https://wa.me/${WHATSAPP_NUMBER}?text=${message}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
   return (
     <div className="mishtika-home">
       <style>{`
@@ -175,9 +221,8 @@ export default function MarketplaceHome({
           position: sticky;
           top: 0;
           z-index: 20;
-          background: rgba(11,11,11,.96);
+          background: rgba(11,11,11,.97);
           border-bottom: 1px solid rgba(212,175,55,.25);
-          backdrop-filter: blur(12px);
         }
         .ms-nav {
           min-height: 70px;
@@ -220,28 +265,28 @@ export default function MarketplaceHome({
           padding: 12px 18px;
           font-weight: 800;
           cursor: pointer;
-          transition: .2s;
         }
-        .ms-gold-btn:hover {
-          background: var(--gold-light);
-          transform: translateY(-1px);
+        .ms-outline-btn {
+          border: 1px solid var(--gold);
+          border-radius: 5px;
+          padding: 12px 18px;
+          background: transparent;
+          color: var(--gold);
+          font-weight: 700;
+          cursor: pointer;
         }
         .ms-hero {
-          position: relative;
           min-height: 470px;
           display: flex;
           align-items: center;
-          overflow: hidden;
           background:
-            linear-gradient(90deg, rgba(0,0,0,.96) 0%, rgba(0,0,0,.78) 48%, rgba(0,0,0,.2) 100%),
-            url("https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1600&q=90") center 35% / cover;
-          border-bottom: 1px solid rgba(212,175,55,.2);
+            linear-gradient(90deg,rgba(0,0,0,.96),rgba(0,0,0,.55)),
+            url("https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1600&q=90") center/cover;
         }
         .ms-hero-content {
-          width: min(1180px, 92%);
+          width: min(1180px,92%);
           margin: auto;
           padding: 65px 0;
-          position: relative;
         }
         .ms-eyebrow {
           color: var(--gold);
@@ -251,11 +296,9 @@ export default function MarketplaceHome({
           text-transform: uppercase;
         }
         .ms-hero h1 {
-          max-width: 620px;
-          font-size: clamp(38px, 6vw, 67px);
+          font-size: clamp(38px,6vw,67px);
           line-height: 1.08;
           margin: 17px 0;
-          letter-spacing: -1.5px;
         }
         .ms-hero h1 span { color: var(--gold); }
         .ms-hero p {
@@ -270,15 +313,6 @@ export default function MarketplaceHome({
           gap: 12px;
           margin-top: 27px;
         }
-        .ms-outline-btn {
-          border: 1px solid var(--gold);
-          border-radius: 5px;
-          padding: 12px 18px;
-          background: transparent;
-          color: var(--gold);
-          font-weight: 700;
-          cursor: pointer;
-        }
         .ms-section { padding: 55px 0; }
         .ms-section-heading {
           text-align: center;
@@ -286,19 +320,15 @@ export default function MarketplaceHome({
         }
         .ms-section-heading h2 {
           color: var(--gold);
-          font-size: clamp(25px, 4vw, 34px);
+          font-size: clamp(25px,4vw,34px);
           margin: 9px 0;
         }
-        .ms-section-heading p {
-          color: var(--muted);
-          font-size: 13px;
-        }
+        .ms-section-heading p { color: var(--muted); font-size: 13px; }
         .ms-category-row {
           display: flex;
           gap: 9px;
           overflow-x: auto;
           padding: 4px 0 15px;
-          scrollbar-width: thin;
         }
         .ms-category {
           white-space: nowrap;
@@ -308,29 +338,25 @@ export default function MarketplaceHome({
           background: #151515;
           color: #ddd;
           cursor: pointer;
-          font-size: 12px;
         }
         .ms-category.active {
           background: var(--gold);
-          border-color: var(--gold);
           color: #111;
           font-weight: 800;
         }
-        .ms-search {
+        .ms-search, .ms-field {
           width: 100%;
-          margin: 10px 0 20px;
-          padding: 14px 16px;
+          margin: 10px 0;
+          padding: 14px;
           border: 1px solid #393328;
           border-radius: 6px;
-          outline: none;
           background: #151515;
           color: white;
           font-size: 14px;
         }
-        .ms-search:focus { border-color: var(--gold); }
         .ms-grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(3,minmax(0,1fr));
           gap: 20px;
         }
         .ms-card {
@@ -338,37 +364,13 @@ export default function MarketplaceHome({
           border: 1px solid #302a1d;
           border-radius: 9px;
           background: var(--panel);
-          transition: .25s;
         }
-        .ms-card:hover {
-          border-color: var(--gold);
-          transform: translateY(-4px);
-        }
-        .ms-card-image {
-          position: relative;
-          height: 245px;
-          background: #222;
-          overflow: hidden;
-        }
+        .ms-card-image { height: 245px; overflow: hidden; }
         .ms-card-image img {
           width: 100%;
           height: 100%;
           object-fit: cover;
-          transition: transform .4s;
         }
-        .ms-card:hover .ms-card-image img { transform: scale(1.05); }
-        .ms-save {
-          position: absolute;
-          top: 12px;
-          right: 12px;
-          border: 0;
-          border-radius: 30px;
-          padding: 8px 11px;
-          background: rgba(0,0,0,.8);
-          color: white;
-          cursor: pointer;
-        }
-        .ms-save.saved { color: var(--gold); }
         .ms-card-body { padding: 17px; }
         .ms-tag {
           color: var(--gold);
@@ -377,15 +379,11 @@ export default function MarketplaceHome({
           letter-spacing: 1.5px;
           font-weight: 800;
         }
-        .ms-card h3 {
-          font-size: 16px;
-          margin: 9px 0;
-        }
-        .ms-card p {
+        .ms-card h3 { font-size: 16px; margin: 9px 0; }
+        .ms-card p, .ms-service p {
           color: #aaa;
           font-size: 12px;
           line-height: 1.6;
-          min-height: 38px;
         }
         .ms-card-footer {
           display: flex;
@@ -404,43 +402,38 @@ export default function MarketplaceHome({
         }
         .ms-service-grid {
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(4,minmax(0,1fr));
           gap: 14px;
         }
-        .ms-service {
+        .ms-service, .ms-panel {
           border: 1px solid #393328;
           background: #151515;
           border-radius: 8px;
           padding: 20px;
         }
-        .ms-service h3 {
-          color: var(--gold);
-          font-size: 16px;
-          margin: 0 0 9px;
+        .ms-service h3 { color: var(--gold); }
+        .ms-panel { margin-top: 22px; }
+        .ms-panel h2 { color: var(--gold); }
+        .ms-form {
+          display: grid;
+          grid-template-columns: repeat(2,minmax(0,1fr));
+          gap: 12px;
         }
-        .ms-service p {
+        .ms-form button { grid-column: 1 / -1; }
+        .ms-empty {
+          grid-column: 1 / -1;
+          padding: 35px;
+          text-align: center;
           color: #aaa;
-          font-size: 12px;
-          line-height: 1.6;
-          min-height: 38px;
         }
         .ms-promo {
           padding: 35px 25px;
           text-align: center;
           border: 1px solid rgba(212,175,55,.45);
           border-radius: 10px;
-          background: linear-gradient(120deg, #19160d, #111);
+          background: #15130e;
         }
-        .ms-promo h2 {
-          color: var(--gold);
-          font-size: clamp(22px, 4vw, 32px);
-          margin: 0 0 10px;
-        }
-        .ms-promo p {
-          color: #ccc;
-          font-size: 13px;
-          line-height: 1.7;
-        }
+        .ms-promo h2 { color: var(--gold); }
         .ms-footer {
           border-top: 1px solid #302a1d;
           padding: 30px 0;
@@ -448,202 +441,145 @@ export default function MarketplaceHome({
           font-size: 12px;
           text-align: center;
         }
-        .ms-empty {
-          grid-column: 1 / -1;
-          padding: 35px;
-          text-align: center;
-          color: #aaa;
-          border: 1px dashed #51452a;
-          border-radius: 8px;
-        }
-        @media (max-width: 760px) {
+        @media(max-width:760px) {
           .ms-nav { min-height: 64px; }
           .ms-nav-links { display: none; }
-          .ms-hero { min-height: 420px; background-position: 60% center; }
-          .ms-hero h1 { max-width: 430px; }
-          .ms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+          .ms-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
           .ms-card-image { height: 175px; }
-          .ms-card-body { padding: 12px; }
-          .ms-card h3 { font-size: 14px; }
-          .ms-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .ms-service-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
           .ms-section { padding: 40px 0; }
         }
-        @media (max-width: 390px) {
-          .ms-grid { grid-template-columns: 1fr; }
+        @media(max-width:390px) {
+          .ms-grid, .ms-service-grid, .ms-form { grid-template-columns: 1fr; }
           .ms-card-image { height: 230px; }
-          .ms-hero { min-height: 390px; }
-          .ms-service-grid { grid-template-columns: 1fr; }
         }
       `}</style>
-
       <header className="ms-header">
         <div className="ms-container ms-nav">
           <a className="ms-logo" href="#home">
             MISHTIKA
             <small>BEAUTY • STYLE • PIERCING</small>
           </a>
-
           <nav className="ms-nav-links">
             <a href="#home">Home</a>
             <a href="#shop">Jewellery</a>
             <a href="#piercing">Piercing</a>
             <a href="#contact">Contact</a>
           </nav>
-
-          <button
-            className="ms-gold-btn"
-            onClick={() =>
-              openWhatsApp("Hello MISHTIKA, I want to make a booking.")
-            }
-          >
+          <button className="ms-gold-btn" onClick={() => scrollTo("booking")}>
             Book Now
           </button>
         </div>
       </header>
-
       <section className="ms-hero" id="home">
         <div className="ms-hero-content">
-          <div className="ms-eyebrow">
-            Discover the MISHTIKA experience
-          </div>
-          <h1>
-            Your Style.
-            <br />
-            Your <span>Statement.</span>
-          </h1>
+          <div className="ms-eyebrow">Discover the MISHTIKA experience</div>
+          <h1>Your Style.<br />Your <span>Statement.</span></h1>
           <p>
             Explore beautiful artificial jewellery and professional
-            piercing services. Discover your style with MISHTIKA.
+            piercing services with MISHTIKA.
           </p>
-
           <div className="ms-hero-actions">
-            <button
-              className="ms-gold-btn"
-              onClick={() =>
-                document
-                  .getElementById("shop")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
-            >
-              Explore Collection
+            <button className="ms-gold-btn" onClick={() => scrollTo("shop")}>
+              Explore Jewellery
             </button>
-            <button
-              className="ms-outline-btn"
-              onClick={() =>
-                document
-                  .getElementById("piercing")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
-            >
+            <button className="ms-outline-btn" onClick={() => scrollTo("piercing")}>
               Explore Piercing
             </button>
           </div>
         </div>
       </section>
-
       <main>
         <section className="ms-section" id="shop">
           <div className="ms-container">
             <div className="ms-section-heading">
-              <div className="ms-eyebrow">
-                The MISHTIKA Collection
-              </div>
-              <h2>Jewellery & Piercing</h2>
+              <div className="ms-eyebrow">The MISHTIKA Collection</div>
+              <h2>Artificial Jewellery</h2>
               <p>Find your favourite style in one place.</p>
             </div>
-
             <input
               className="ms-search"
               type="search"
               placeholder="Search jewellery, earrings, rings..."
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              aria-label="Search MISHTIKA products"
             />
-
             <div className="ms-category-row">
               {CATEGORIES.map((category) => (
                 <button
                   key={category}
-                  className={`ms-category ${
-                    selectedCategory === category ? "active" : ""
-                  }`}
+                  className={`ms-category ${selectedCategory === category ? "active" : ""}`}
                   onClick={() => setSelectedCategory(category)}
                 >
                   {category}
                 </button>
               ))}
             </div>
-
             <div className="ms-grid">
               {filteredProducts.length === 0 ? (
-                <div className="ms-empty">
-                  No matching items found. Try another search.
-                </div>
+                <div className="ms-empty">No matching items found.</div>
               ) : (
-                filteredProducts.map((item) => {
-                  const isSaved = savedIds.has(item.id);
-
-                  return (
-                    <article className="ms-card" key={item.id}>
-                      <div className="ms-card-image">
-                        <img
-                          src={item.image}
-                          alt={item.name || item.title}
-                          loading="lazy"
-                        />
-                        <button
-                          className={`ms-save ${
-                            isSaved ? "saved" : ""
-                          }`}
-                          aria-label={
-                            isSaved ? "Remove saved item" : "Save item"
-                          }
-                          onClick={() => toggleSave(item.id)}
-                        >
-                          {isSaved ? "♥ Saved" : "♡ Save"}
+                filteredProducts.map((item) => (
+                  <article className="ms-card" key={item.id}>
+                    <div className="ms-card-image">
+                      <img src={item.image} alt={item.name || item.title} loading="lazy" />
+                    </div>
+                    <div className="ms-card-body">
+                      <div className="ms-tag">{item.category}</div>
+                      <h3>{item.name || item.title}</h3>
+                      <p>{item.description}</p>
+                      <div className="ms-card-footer">
+                        <span className="ms-tag">Jewellery</span>
+                        <button className="ms-text-btn" onClick={() => selectProduct(item)}>
+                          Product Details →
                         </button>
                       </div>
-
-                      <div className="ms-card-body">
-                        <div className="ms-tag">
-                          {item.type || "Jewellery"}
-                        </div>
-                        <h3>{item.name || item.title}</h3>
-                        <p>{item.description}</p>
-
-                        <div className="ms-card-footer">
-                          <span className="ms-tag">
-                            {item.category}
-                          </span>
-                          <button
-                            className="ms-text-btn"
-                            onClick={() => selectProduct(item)}
-                          >
-                            Enquire →
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })
+                    </div>
+                  </article>
+                ))
               )}
+            </div>
+            {selectedProduct && (
+              <div className="ms-panel" id="product-details">
+                <h2>{selectedProduct.name || selectedProduct.title}</h2>
+                <p>{selectedProduct.description}</p>
+                <button className="ms-gold-btn" onClick={() => addToCart(selectedProduct)}>
+                  Add to Cart
+                </button>
+                <button className="ms-text-btn" onClick={() => setSelectedProduct(null)}>
+                  Close
+                </button>
+              </div>
+            )}
+            <div className="ms-panel" id="cart">
+              <h2>Your Cart</h2>
+              {cart.length === 0 ? (
+                <p>Your cart is empty.</p>
+              ) : (
+                cart.map((item) => (
+                  <div key={item.id} className="ms-card-footer">
+                    <span>{item.name || item.title} × {item.quantity}</span>
+                    <div>
+                      <button className="ms-text-btn" onClick={() => updateQuantity(item.id, -1)}>−</button>
+                      <button className="ms-text-btn" onClick={() => updateQuantity(item.id, 1)}>+</button>
+                    </div>
+                  </div>
+                ))
+              )}
+              <p>All India jewellery orders: prepaid payment only. COD is not available.</p>
+              <button className="ms-gold-btn" onClick={submitCheckout}>
+                Proceed to Prepaid Checkout
+              </button>
             </div>
           </div>
         </section>
-
         <section className="ms-section" id="piercing">
           <div className="ms-container">
             <div className="ms-section-heading">
-              <div className="ms-eyebrow">
-                Professional Piercing
-              </div>
+              <div className="ms-eyebrow">Professional Piercing</div>
               <h2>Make Your Statement</h2>
-              <p>
-                Professional service with sterile, single-use supplies.
-              </p>
+              <p>Professional service with sterile, single-use supplies.</p>
             </div>
-
             <div className="ms-service-grid">
               {SERVICES.map((service) => (
                 <div className="ms-service" key={service.name}>
@@ -651,51 +587,113 @@ export default function MarketplaceHome({
                   <p>{service.description}</p>
                   <button
                     className="ms-text-btn"
-                    onClick={() =>
-                      openWhatsApp(
-                        `Hello MISHTIKA, I want to enquire about ${service.name} piercing.`
-                      )
-                    }
+                    onClick={() => {
+                      setSelectedService(service.name);
+                      scrollTo("booking");
+                    }}
                   >
-                    Enquire & Book →
+                    Select Service →
                   </button>
                 </div>
               ))}
             </div>
           </div>
         </section>
-
+        <section className="ms-section" id="booking">
+          <div className="ms-container">
+            <div className="ms-section-heading">
+              <div className="ms-eyebrow">MISHTIKA Booking</div>
+              <h2>Book Your Piercing</h2>
+              <p>Submit your booking request through the website.</p>
+            </div>
+            <form className="ms-panel ms-form" onSubmit={submitBooking}>
+              <input
+                className="ms-field"
+                placeholder="Full Name"
+                required
+                value={booking.name}
+                onChange={(e) => setBooking({ ...booking, name: e.target.value })}
+              />
+              <input
+                className="ms-field"
+                placeholder="10-digit Mobile Number"
+                inputMode="numeric"
+                required
+                value={booking.phone}
+                onChange={(e) => setBooking({ ...booking, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })}
+              />
+              <select
+                className="ms-field"
+                required
+                value={selectedService}
+                onChange={(e) => setSelectedService(e.target.value)}
+              >
+                <option value="">Select Piercing Service</option>
+                {SERVICES.map((service) => (
+                  <option key={service.name} value={service.name}>{service.name}</option>
+                ))}
+              </select>
+              <input
+                className="ms-field"
+                type="date"
+                required
+                value={booking.date}
+                onChange={(e) => setBooking({ ...booking, date: e.target.value })}
+              />
+              <input
+                className="ms-field"
+                placeholder="6-digit PIN Code"
+                inputMode="numeric"
+                required
+                value={booking.pinCode}
+                onChange={(e) => setBooking({ ...booking, pinCode: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+              />
+              <input
+                className="ms-field"
+                placeholder="Service Address"
+                required
+                value={booking.address}
+                onChange={(e) => setBooking({ ...booking, address: e.target.value })}
+              />
+              <button className="ms-gold-btn" type="submit">
+                Submit Booking Request
+              </button>
+            </form>
+          </div>
+        </section>
         <section className="ms-section" id="contact">
           <div className="ms-container">
             <div className="ms-promo">
               <div className="ms-eyebrow">Your MISHTIKA Journey</div>
               <h2>Buy Jewellery Get Free Piercing</h2>
-              <p>
-                Contact MISHTIKA to ask about jewellery and piercing
-                availability and booking details.
-              </p>
-              <button
-                className="ms-gold-btn"
-                onClick={() =>
-                  openWhatsApp(
-                    "Hello MISHTIKA, please share jewellery and piercing details."
-                  )
-                }
-              >
-                Chat on WhatsApp
+              <p>Explore our jewellery and professional piercing services.</p>
+              <button className="ms-gold-btn" onClick={() => scrollTo("booking")}>
+                Book Through Website
+              </button>
+            </div>
+            <div className="ms-panel" id="complaint">
+              <h2>Customer Complaint</h2>
+              <p>WhatsApp support is available only for customer complaints.</p>
+              <textarea
+                className="ms-field"
+                rows="4"
+                placeholder="Write your complaint here..."
+                value={complaint}
+                onChange={(e) => setComplaint(e.target.value)}
+              />
+              <button className="ms-gold-btn" onClick={submitComplaint}>
+                Submit Complaint on WhatsApp
               </button>
             </div>
           </div>
         </section>
       </main>
-
       <footer className="ms-footer">
         <div className="ms-container">
           <div className="ms-logo">MISHTIKA</div>
+          <p>MISHTIKA ARTIFICIAL JEWELLERY AND PIERCING</p>
           <p>Artificial Jewellery & Professional Piercing</p>
-          <p>
-            © {new Date().getFullYear()} MISHTIKA. All rights reserved.
-          </p>
+          <p>© {new Date().getFullYear()} MISHTIKA. All rights reserved.</p>
         </div>
       </footer>
     </div>
