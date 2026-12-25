@@ -122,13 +122,15 @@ function CustomerMarketplace() {
       setLoadError("");
 
       try {
-        const { data: categoryRows, error: categoryError } =
-          await supabase
-            .from("categories")
-            .select("id, name, category_type, parent_id, sort_order")
-            .eq("active", true)
-            .eq("category_type", "product")
-            .order("sort_order", { ascending: true });
+        const {
+          data: categoryRows,
+          error: categoryError,
+        } = await supabase
+          .from("categories")
+          .select("id, name, category_type, parent_id, sort_order")
+          .eq("active", true)
+          .eq("category_type", "product")
+          .order("sort_order", { ascending: true });
 
         if (categoryError) {
           throw categoryError;
@@ -179,15 +181,17 @@ function CustomerMarketplace() {
             .map((category) => category.name),
         ];
 
-        const { data: productRows, error: productError } =
-          await supabase
-            .from("products")
-            .select(
-              "id, category_id, name, description, price, stock, image_url, active"
-            )
-            .eq("active", true)
-            .in("category_id", categoryIds)
-            .order("created_at", { ascending: false });
+        const {
+          data: productRows,
+          error: productError,
+        } = await supabase
+          .from("products")
+          .select(
+            "id, category_id, name, description, price, stock, image_url, active"
+          )
+          .eq("active", true)
+          .in("category_id", categoryIds)
+          .order("created_at", { ascending: false });
 
         if (productError) {
           throw productError;
@@ -216,7 +220,10 @@ function CustomerMarketplace() {
           setProducts(marketplaceProducts);
         }
       } catch (error) {
-        console.error("MISHTIKA marketplace loading error:", error);
+        console.error(
+          "MISHTIKA marketplace loading error:",
+          error
+        );
 
         if (!cancelled) {
           setLoadError(
@@ -285,8 +292,36 @@ function CustomerMarketplace() {
 }
 
 export default function App() {
-  const path =
-    window.location.pathname.replace(/\/+$/, "") || "/";
+  const [path] = useState(() => {
+    const url = new URL(window.location.href);
+
+    const hashParams = new URLSearchParams(
+      url.hash.replace(/^#/, "")
+    );
+
+    const isRecoveryCallback =
+      url.searchParams.has("code") ||
+      url.searchParams.get("type") === "recovery" ||
+      hashParams.get("type") === "recovery";
+
+    const currentPath =
+      url.pathname.replace(/\/+$/, "") || "/";
+
+    if (isRecoveryCallback && currentPath === "/") {
+      const adminUrl =
+        `/owner-admin${url.search}${url.hash}`;
+
+      window.history.replaceState(
+        window.history.state,
+        "",
+        adminUrl
+      );
+
+      return "/owner-admin";
+    }
+
+    return currentPath;
+  });
 
   const isAdminRoute =
     path === "/owner-admin" ||
