@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase.js";
 
@@ -178,7 +179,7 @@ export default function ArtistRegistration() {
             onChange={handleChange}
             placeholder="Enter your legal name"
             required
-            maxLength={150}
+            maxLength={120}
           />
 
           <label htmlFor="contact_phone">Contact Phone</label>
@@ -201,7 +202,7 @@ export default function ArtistRegistration() {
             onChange={handleChange}
             placeholder="Describe your piercing experience and services"
             rows={5}
-            maxLength={2000}
+            maxLength={1000}
           />
 
           <label htmlFor="time_zone">Time Zone</label>
