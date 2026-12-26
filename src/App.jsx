@@ -111,8 +111,10 @@ function CustomerMarketplace() {
     "All",
     "Artificial Jewellery",
   ]);
+  const [piercingServices, setPiercingServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [serviceLoadError, setServiceLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +122,7 @@ function CustomerMarketplace() {
     async function loadMarketplace() {
       setLoading(true);
       setLoadError("");
+      setServiceLoadError("");
 
       try {
         const {
@@ -215,9 +218,29 @@ function CustomerMarketplace() {
           })
         );
 
-        if (!cancelled) {
-          setCategories(categoryButtons);
-          setProducts(marketplaceProducts);
+        const {
+          data: serviceRows,
+          error: serviceError,
+        } = await supabase
+          .from("piercing_services")
+          .select("id, name, category, duration_minutes")
+          .eq("active", true)
+          .order("name", { ascending: true });
+
+        if (cancelled) {
+          return;
+        }
+
+        setCategories(categoryButtons);
+        setProducts(marketplaceProducts);
+
+        if (serviceError) {
+          setPiercingServices([]);
+          setServiceLoadError(
+            "Piercing services could not be loaded. Online booking is temporarily unavailable."
+          );
+        } else {
+          setPiercingServices(serviceRows || []);
         }
       } catch (error) {
         console.error(
@@ -244,6 +267,88 @@ function CustomerMarketplace() {
       cancelled = true;
     };
   }, []);
+
+  const handleBookPiercing = useCallback(
+    async (formData) => {
+      if (!piercingServices.length) {
+        throw new Error(
+          "No active piercing services are available for booking."
+        );
+      }
+
+      const selectedService = piercingServices.find(
+        (service) => service.id === formData.serviceId
+      );
+
+      if (!selectedService) {
+        throw new Error(
+          "Please select a valid active piercing service."
+        );
+      }
+
+      const bookingBody = {
+        customer_name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        address: formData.address.trim(),
+        booking_date: formData.date,
+        booking_time: formData.time,
+        services: [
+          {
+            service_id: selectedService.id,
+            quantity: 1,
+          },
+        ],
+        pincode: formData.pinCode.trim(),
+        date_of_birth: formData.dateOfBirth,
+        age_attested: formData.ageAttested === true,
+        consent_accepted: formData.consentAccepted === true,
+      };
+
+      if (formData.customerNotes?.trim()) {
+        bookingBody.customer_notes =
+          formData.customerNotes.trim();
+      }
+
+      const { data, error } = await supabase.functions.invoke(
+        "create-piercing-booking",
+        {
+          body: bookingBody,
+        }
+      );
+
+      if (error) {
+        let detail = error.message || "Booking request failed.";
+
+        if (error.context) {
+          try {
+            const responseBody =
+              typeof error.context.json === "function"
+                ? await error.context.json()
+                : null;
+
+            if (responseBody?.error) {
+              detail = responseBody.error;
+            } else if (responseBody?.message) {
+              detail = responseBody.message;
+            }
+          } catch {
+            // Keep the original Supabase function error message.
+          }
+        }
+
+        throw new Error(detail);
+      }
+
+      if (!data || !data.booking_id) {
+        throw new Error(
+          "The server did not return a booking reference. Please contact MISHTIKA support before submitting again."
+        );
+      }
+
+      return data;
+    },
+    [piercingServices]
+  );
 
   if (loading) {
     return (
@@ -286,6 +391,9 @@ function CustomerMarketplace() {
       <MarketplaceHome
         listings={products}
         categories={categories}
+        piercingServices={piercingServices}
+        serviceLoadError={serviceLoadError}
+        onBookPiercing={handleBookPiercing}
       />
     </>
   );
