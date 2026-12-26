@@ -1,4 +1,8 @@
+
 import React, { useEffect, useState } from "react";
+
+const FIRST_OWNER_SETUP_URL =
+  "https://cmvqrrxdtzlozjjsxdtz.supabase.co/functions/v1/mishtika-first-owner-setup";
 
 export default function OwnerAdminLogin({
   supabase,
@@ -110,10 +114,23 @@ export default function OwnerAdminLogin({
         });
       }
     } catch (err) {
-      setError(
-        err.message || "Owner Admin authorization failed."
-      );
-      setStage("error");
+      const reason = err?.message || "";
+
+      const firstOwnerRequired =
+        /not authorized as Owner Admin|not approved as Owner Admin|OWNER_ADMIN_NOT_AUTHORIZED/i.test(
+          reason
+        );
+
+      if (firstOwnerRequired) {
+        setError("");
+        setMessage(
+          "This account is not yet registered as Owner Admin. Complete the secure First Owner verification to continue."
+        );
+        setStage("first-owner-setup");
+      } else {
+        setError(reason || "Owner Admin authorization failed.");
+        setStage("error");
+      }
     } finally {
       setChecking(false);
     }
@@ -717,6 +734,29 @@ export default function OwnerAdminLogin({
           <h3>Authentication Complete</h3>
           <p>Owner Admin identity authorized.</p>
           <p>MFA assurance level: AAL2</p>
+        </section>
+      )}
+
+      {stage === "first-owner-setup" && (
+        <section>
+          <h3>Secure First Owner Setup</h3>
+          <p>
+            Complete the protected First Owner process using the
+            pre-authorized account. Email confirmation, authenticator
+            MFA (AAL2), and verified mobile OTP are required.
+          </p>
+          <p>
+            The setup page checks authorization on the server. It will
+            not grant Owner access unless every security requirement
+            passes.
+          </p>
+          <a
+            href={FIRST_OWNER_SETUP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open Secure First Owner Setup
+          </a>
         </section>
       )}
 
