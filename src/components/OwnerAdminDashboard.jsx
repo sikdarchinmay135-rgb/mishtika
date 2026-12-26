@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { supabase } from "../lib/supabase.js";
 
 const sections = [
   { id: "dashboard", label: "Dashboard", icon: "⌂" },
@@ -8,6 +10,7 @@ const sections = [
   { id: "customers", label: "Customers", icon: "♙" },
   { id: "artists", label: "Artists & Dealers", icon: "♧" },
   { id: "payments", label: "Payments", icon: "₹" },
+  { id: "reviews", label: "Reviews", icon: "★" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
@@ -41,6 +44,273 @@ const modules = {
     description: "MISHTIKA store and administration settings.",
   },
 };
+
+const statusOptions = ["pending", "published", "rejected", "all"];
+
+function ReviewQueue() {
+  const [status, setStatus] = useState("pending");
+  const [artistReviews, setArtistReviews] = useState([]);
+  const [productReviews, setProductReviews] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  const loadReviews = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke("owner-change-approval", {
+          body: {
+            action: "list_review_moderation_queue",
+            status,
+            limit: 25,
+            offset: 0,
+          },
+        });
+
+      if (functionError) {
+        throw new Error(
+          functionError.message || "Review queue request failed."
+        );
+      }
+
+      if (!data?.ok) {
+        throw new Error(
+          data?.error || data?.message || "Unable to load reviews."
+        );
+      }
+
+      setArtistReviews(data.artist_service_reviews || []);
+      setProductReviews(data.storefront_product_reviews || []);
+      setLoaded(true);
+    } catch (err) {
+      setArtistReviews([]);
+      setProductReviews([]);
+      setError(
+        err?.message || "Review queue could not be loaded."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [status]);
+
+  useEffect(() => {
+    loadReviews();
+  }, [loadReviews]);
+
+  const cardStyle = {
+    background: "#151515",
+    border: "1px solid #35302a",
+    borderRadius: "10px",
+    padding: "15px",
+    marginTop: "12px",
+  };
+
+  const muted = {
+    color: "#aaa",
+    fontSize: "12px",
+    lineHeight: 1.6,
+    overflowWrap: "anywhere",
+  };
+
+  const renderReview = (review, type) => (
+    <article key={`${type}-${review.id}`} style={cardStyle}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          gap: "10px",
+          flexWrap: "wrap",
+        }}
+      >
+        <strong style={{ color: "#D4AF37", fontSize: "13px" }}>
+          {type === "artist" ? "Piercing Service Review" : "Product Review"}
+        </strong>
+
+        <span
+          style={{
+            color: "#e5c76b",
+            border: "1px solid #665526",
+            borderRadius: "20px",
+            padding: "3px 8px",
+            fontSize: "10px",
+          }}
+        >
+          {review.moderation_status || "unknown"}
+        </span>
+      </div>
+
+      <h4 style={{ color: "#fff", margin: "12px 0 5px" }}>
+        {review.title || review.service_name_snapshot ||
+          review.product_name_snapshot || "Customer review"}
+      </h4>
+
+      <div style={{ color: "#D4AF37", fontSize: "15px" }}>
+        {"★".repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}
+        <span style={{ color: "#777" }}>
+          {"☆".repeat(5 - Math.max(0, Math.min(5, Number(review.rating) || 0)))}
+        </span>
+      </div>
+
+      <p style={{ color: "#ddd", fontSize: "13px", lineHeight: 1.6 }}>
+        {review.review_text || "No written review."}
+      </p>
+
+      <div style={muted}>
+        {type === "artist" && (
+          <div>Artist: {review.artist_name_snapshot || "Not available"}</div>
+        )}
+        {type === "product" && (
+          <div>Product: {review.product_name_snapshot || "Not available"}</div>
+        )}
+        <div>Verified: {review.verified_booking === true ||
+          review.verified_purchase === true ? "Yes" : "Not confirmed"}</div>
+        <div>Review ID: {review.id}</div>
+        {review.created_at && (
+          <div>
+            Submitted: {new Date(review.created_at).toLocaleString("en-IN")}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+
+  return (
+    <section>
+      <h2 style={{ color: "#D4AF37", fontSize: "23px" }}>
+        Review Moderation
+      </h2>
+
+      <p style={muted}>
+        Customer product and piercing reviews. Only verified Owner sessions
+        can access this queue. This screen is read-only.
+      </p>
+
+      <div
+        style={{
+          display: "flex",
+          gap: "10px",
+          flexWrap: "wrap",
+          alignItems: "center",
+          margin: "18px 0",
+        }}
+      >
+        <label htmlFor="review-status" style={muted}>
+          Review status
+        </label>
+
+        <select
+          id="review-status"
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+          style={{
+            background: "#171717",
+            color: "#D4AF37",
+            border: "1px solid #665526",
+            borderRadius: "7px",
+            padding: "10px",
+          }}
+        >
+          {statusOptions.map((item) => (
+            <option key={item} value={item}>
+              {item.toUpperCase()}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          onClick={loadReviews}
+          disabled={loading}
+          style={{
+            background: "#292313",
+            color: "#D4AF37",
+            border: "1px solid #806923",
+            borderRadius: "7px",
+            padding: "10px 14px",
+            cursor: loading ? "wait" : "pointer",
+          }}
+        >
+          {loading ? "Loading..." : "Refresh"}
+        </button>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            background: "#2a1717",
+            color: "#ffb5b5",
+            border: "1px solid #663333",
+            borderRadius: "8px",
+            padding: "12px",
+            fontSize: "12px",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {!error && loading && (
+        <p style={muted}>Loading review queue...</p>
+      )}
+
+      {!loading && !error && loaded && (
+        <>
+          <div style={cardStyle}>
+            <strong style={{ color: "#D4AF37" }}>
+              Piercing reviews: {artistReviews.length}
+            </strong>
+            <span style={{ color: "#888", margin: "0 12px" }}>|</span>
+            <strong style={{ color: "#D4AF37" }}>
+              Product reviews: {productReviews.length}
+            </strong>
+          </div>
+
+          <h3 style={{ color: "#D4AF37", marginTop: "24px" }}>
+            Piercing Service Reviews
+          </h3>
+
+          {artistReviews.length ? (
+            artistReviews.map((review) =>
+              renderReview(review, "artist")
+            )
+          ) : (
+            <p style={muted}>No reviews in this status.</p>
+          )}
+
+          <h3 style={{ color: "#D4AF37", marginTop: "28px" }}>
+            Storefront Product Reviews
+          </h3>
+
+          {productReviews.length ? (
+            productReviews.map((review) =>
+              renderReview(review, "product")
+            )
+          ) : (
+            <p style={muted}>No reviews in this status.</p>
+          )}
+        </>
+      )}
+
+      <div
+        style={{
+          ...cardStyle,
+          borderColor: "#665526",
+          color: "#c8b77d",
+          fontSize: "12px",
+          lineHeight: 1.6,
+        }}
+      >
+        Approve/Reject is intentionally unavailable here. The existing
+        Owner approval and OTP delivery workflow must be verified first.
+        No review is changed by viewing this queue.
+      </div>
+    </section>
+  );
+}
 
 export default function OwnerAdminDashboard({ onSignOut }) {
   const [activeSection, setActiveSection] = useState("dashboard");
@@ -165,13 +435,6 @@ export default function OwnerAdminDashboard({ onSignOut }) {
       padding: "8px 11px",
       cursor: "pointer",
     },
-    notice: {
-      background: "#171717",
-      border: "1px solid #3b321b",
-      borderRadius: "10px",
-      padding: "18px",
-      marginTop: "22px",
-    },
   };
 
   return (
@@ -257,12 +520,24 @@ export default function OwnerAdminDashboard({ onSignOut }) {
                     <div style={styles.cardTitle}>
                       {section.icon} {section.label}
                     </div>
-                    <span style={styles.status}>Not Connected</span>
+                    <span style={styles.status}>
+                      {section.id === "reviews"
+                        ? "Review Queue"
+                        : "Not Connected"}
+                    </span>
                   </button>
                 ))}
               </div>
 
-              <div style={styles.notice}>
+              <div
+                style={{
+                  background: "#171717",
+                  border: "1px solid #3b321b",
+                  borderRadius: "10px",
+                  padding: "18px",
+                  marginTop: "22px",
+                }}
+              >
                 <h3 style={{ color: "#D4AF37", fontSize: "15px" }}>
                   Security Status
                 </h3>
@@ -270,15 +545,27 @@ export default function OwnerAdminDashboard({ onSignOut }) {
                   Owner identity and MFA verification are handled by the
                   existing security gate.
                 </p>
-                <span style={styles.status}>Dashboard modules pending</span>
+                <span style={styles.status}>
+                  Dashboard modules pending
+                </span>
               </div>
             </>
+          ) : activeSection === "reviews" ? (
+            <ReviewQueue />
           ) : (
             <>
               <h2 style={styles.heading}>{activeModule.title}</h2>
               <p style={styles.muted}>{activeModule.description}</p>
 
-              <div style={styles.notice}>
+              <div
+                style={{
+                  background: "#171717",
+                  border: "1px solid #3b321b",
+                  borderRadius: "10px",
+                  padding: "18px",
+                  marginTop: "22px",
+                }}
+              >
                 <h3 style={{ color: "#D4AF37", fontSize: "15px" }}>
                   Module Not Connected
                 </h3>
