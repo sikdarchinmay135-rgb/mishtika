@@ -139,49 +139,69 @@ function CustomerMarketplace() {
           throw categoryError;
         }
 
+        // Load every active product category.
         const allCategories = categoryRows || [];
 
-        const jewelleryRoot = allCategories.find(
-          (category) =>
-            category.name?.trim().toLowerCase() === "jewellery" &&
-            category.parent_id === null
+        const categoryById = new Map(
+          allCategories.map((category) => [
+            category.id,
+            category,
+          ])
         );
 
-        if (!jewelleryRoot) {
-          throw new Error(
-            "Active Jewellery category was not found."
+        // Build complete parent > child category paths.
+        const getCategoryPath = (
+          categoryId,
+          visited = new Set()
+        ) => {
+          const category = categoryById.get(categoryId);
+
+          if (!category || visited.has(categoryId)) {
+            return "Uncategorized";
+          }
+
+          const nextVisited = new Set(visited);
+          nextVisited.add(categoryId);
+
+          const ownName =
+            category.name?.trim().toLowerCase() === "jewellery"
+              ? "Artificial Jewellery"
+              : category.name?.trim();
+
+          if (!category.parent_id) {
+            return ownName || "Uncategorized";
+          }
+
+          const parentPath = getCategoryPath(
+            category.parent_id,
+            nextVisited
           );
-        }
 
-        const jewelleryCategories = [
-          jewelleryRoot,
-          ...allCategories.filter(
-            (category) =>
-              category.parent_id === jewelleryRoot.id
-          ),
-        ];
+          return `${parentPath} > ${
+            ownName || "Uncategorized"
+          }`;
+        };
 
-        const categoryIds = jewelleryCategories.map(
+        const categoryIds = allCategories.map(
           (category) => category.id
         );
 
         const categoryNameById = new Map(
-          jewelleryCategories.map((category) => [
+          allCategories.map((category) => [
             category.id,
-            category.id === jewelleryRoot.id
-              ? "Artificial Jewellery"
-              : category.name,
+            getCategoryPath(category.id),
           ])
         );
 
         const categoryButtons = [
           "All",
-          "Artificial Jewellery",
-          ...jewelleryCategories
-            .filter(
-              (category) => category.id !== jewelleryRoot.id
-            )
-            .map((category) => category.name),
+          ...allCategories
+            .map((category) => getCategoryPath(category.id))
+            .filter(Boolean),
+        ];
+
+        const uniqueCategoryButtons = [
+          ...new Set(categoryButtons),
         ];
 
         const {
@@ -201,21 +221,28 @@ function CustomerMarketplace() {
         }
 
         const marketplaceProducts = (productRows || []).map(
-          (product) => ({
-            id: product.id,
-            name: product.name,
-            title: product.name,
-            category:
+          (product) => {
+            const categoryPath =
               categoryNameById.get(product.category_id) ||
-              "Artificial Jewellery",
-            type: "Jewellery",
-            description: product.description || "",
-            price: Number(product.price),
-            selling_price: Number(product.price),
-            stock: product.stock,
-            image: product.image_url || "",
-            image_url: product.image_url || "",
-          })
+              "Uncategorized";
+
+            const topLevelCategory =
+              categoryPath.split(" > ")[0];
+
+            return {
+              id: product.id,
+              name: product.name,
+              title: product.name,
+              category: categoryPath,
+              type: topLevelCategory,
+              description: product.description || "",
+              price: Number(product.price),
+              selling_price: Number(product.price),
+              stock: product.stock,
+              image: product.image_url || "",
+              image_url: product.image_url || "",
+            };
+          }
         );
 
         const {
@@ -231,7 +258,7 @@ function CustomerMarketplace() {
           return;
         }
 
-        setCategories(categoryButtons);
+        setCategories(uniqueCategoryButtons);
         setProducts(marketplaceProducts);
 
         if (serviceError) {
@@ -251,7 +278,7 @@ function CustomerMarketplace() {
         if (!cancelled) {
           setLoadError(
             error?.message ||
-              "Unable to load the jewellery catalogue."
+              "Unable to load the product catalogue."
           );
         }
       } finally {
@@ -365,7 +392,7 @@ function CustomerMarketplace() {
       >
         <div>
           <h2>MISHTIKA</h2>
-          <p>Loading Jewellery Collection...</p>
+          <p>Loading MISHTIKA Marketplace...</p>
         </div>
       </div>
     );
