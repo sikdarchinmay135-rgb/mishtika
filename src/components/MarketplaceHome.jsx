@@ -1,82 +1,11 @@
+
 import React, { useMemo, useState } from "react";
 
 const WHATSAPP_NUMBER = "918788115968";
 
-const CATEGORIES = [
-  "All",
-  "Artificial Jewellery",
-  "Earrings",
-  "Nose Pins",
-  "Rings",
-  "Necklaces",
-];
+const CATEGORIES = ["All", "Artificial Jewellery"];
 
-const PRODUCTS = [
-  {
-    id: 1,
-    name: "Premium Gold Earrings",
-    category: "Earrings",
-    type: "Jewellery",
-    description: "Elegant everyday artificial jewellery.",
-    image:
-      "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    id: 2,
-    name: "Statement Necklace",
-    category: "Necklaces",
-    type: "Jewellery",
-    description: "A beautiful finishing touch for your look.",
-    image:
-      "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    id: 3,
-    name: "Classic Nose Pin",
-    category: "Nose Pins",
-    type: "Jewellery",
-    description: "Minimal style with a premium finish.",
-    image:
-      "https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    id: 4,
-    name: "Elegant Finger Rings",
-    category: "Rings",
-    type: "Jewellery",
-    description: "Designed to complement your style.",
-    image:
-      "https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    id: 5,
-    name: "Premium Jewellery Collection",
-    category: "Artificial Jewellery",
-    type: "Jewellery",
-    description: "Discover styles for every occasion.",
-    image:
-      "https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=900&q=85",
-  },
-];
-
-const SERVICES = [
-  {
-    name: "Standard Lobe",
-    description: "Professional ear lobe piercing.",
-  },
-  {
-    name: "Upper Lobe",
-    description: "A stylish upper lobe piercing.",
-  },
-  {
-    name: "Helix",
-    description: "Professional cartilage piercing.",
-  },
-  {
-    name: "Septum",
-    description: "Professional septum piercing.",
-  },
-];
+const PRODUCTS = [];
 
 const MALE_MODEL =
   "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=1000&q=90";
@@ -84,9 +13,40 @@ const MALE_MODEL =
 const FEMALE_MODEL =
   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1000&q=90";
 
+function getLocalDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function isAtLeast18(dateOfBirth) {
+  if (!dateOfBirth) return false;
+
+  const birth = new Date(`${dateOfBirth}T00:00:00`);
+  const today = new Date();
+
+  if (Number.isNaN(birth.getTime())) return false;
+
+  let age = today.getFullYear() - birth.getFullYear();
+  const monthDifference = today.getMonth() - birth.getMonth();
+
+  if (
+    monthDifference < 0 ||
+    (monthDifference === 0 && today.getDate() < birth.getDate())
+  ) {
+    age--;
+  }
+
+  return age >= 18;
+}
+
 export default function MarketplaceHome({
   listings = PRODUCTS,
   categories = CATEGORIES,
+  piercingServices = [],
+  serviceLoadError = "",
   onSelectListing,
   onCheckout,
   onBookPiercing,
@@ -95,19 +55,27 @@ export default function MarketplaceHome({
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [cart, setCart] = useState([]);
-  const [selectedService, setSelectedService] = useState("");
+  const [selectedServiceId, setSelectedServiceId] = useState("");
   const [complaint, setComplaint] = useState("");
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingMessage, setBookingMessage] = useState("");
 
   const [booking, setBooking] = useState({
     name: "",
     phone: "",
     date: "",
+    time: "",
+    dateOfBirth: "",
     address: "",
     pinCode: "",
+    ageAttested: false,
+    consentAccepted: false,
+    customerNotes: "",
   });
 
   const availableCategories = useMemo(() => {
     const source = Array.isArray(categories) ? categories : CATEGORIES;
+
     const normalized = source
       .map((category) =>
         typeof category === "string"
@@ -124,7 +92,7 @@ export default function MarketplaceHome({
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return listings.filter((item) => {
+    return (Array.isArray(listings) ? listings : []).filter((item) => {
       const category = item.category || "";
       const name = item.name || item.title || "";
       const description = item.description || "";
@@ -143,27 +111,29 @@ export default function MarketplaceHome({
     });
   }, [listings, searchQuery, selectedCategory]);
 
-  const cartTotal = useMemo(() => {
-    return cart.reduce((total, item) => {
-      const price = Number(item.price ?? item.selling_price ?? 0);
-      return (
-        total +
-        (Number.isFinite(price) ? price : 0) * item.quantity
-      );
-    }, 0);
-  }, [cart]);
+  const cartTotal = useMemo(
+    () =>
+      cart.reduce((total, item) => {
+        const price = Number(item.price ?? item.selling_price ?? 0);
+        return total + (Number.isFinite(price) ? price : 0) * item.quantity;
+      }, 0),
+    [cart]
+  );
 
   const hasCartPrices =
     cart.length > 0 &&
     cart.every((item) => {
       const price = item.price ?? item.selling_price;
-
       return (
         price != null &&
         Number.isFinite(Number(price)) &&
         Number(price) >= 0
       );
     });
+
+  const selectedService = piercingServices.find(
+    (service) => service.id === selectedServiceId
+  );
 
   const scrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({
@@ -172,13 +142,18 @@ export default function MarketplaceHome({
     });
   };
 
+  const updateBooking = (field, value) => {
+    setBooking((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
+
   const selectProduct = (item) => {
     setSelectedProduct(item);
     onSelectListing?.(item);
 
-    window.setTimeout(() => {
-      scrollTo("product-details");
-    }, 50);
+    window.setTimeout(() => scrollTo("product-details"), 50);
   };
 
   const addToCart = (item) => {
@@ -190,10 +165,7 @@ export default function MarketplaceHome({
       if (existing) {
         return previous.map((product) =>
           product.id === item.id
-            ? {
-                ...product,
-                quantity: product.quantity + 1,
-              }
+            ? { ...product, quantity: product.quantity + 1 }
             : product
         );
       }
@@ -202,7 +174,6 @@ export default function MarketplaceHome({
     });
 
     setSelectedProduct(null);
-
     window.setTimeout(() => scrollTo("cart"), 50);
   };
 
@@ -211,10 +182,7 @@ export default function MarketplaceHome({
       previous
         .map((item) =>
           item.id === id
-            ? {
-                ...item,
-                quantity: item.quantity + amount,
-              }
+            ? { ...item, quantity: item.quantity + amount }
             : item
         )
         .filter((item) => item.quantity > 0)
@@ -228,9 +196,7 @@ export default function MarketplaceHome({
     }
 
     if (!hasCartPrices) {
-      alert(
-        "Product prices are not available yet. Please try again after the catalogue is connected."
-      );
+      alert("Product prices are not available.");
       return;
     }
 
@@ -244,35 +210,105 @@ export default function MarketplaceHome({
     onCheckout(cart);
   };
 
-  const submitBooking = (event) => {
+  const submitBooking = async (event) => {
     event.preventDefault();
-
-    if (!selectedService) {
-      alert("Please select a piercing service.");
-      return;
-    }
-
-    if (!/^[0-9]{10}$/.test(booking.phone)) {
-      alert("Please enter a valid 10-digit mobile number.");
-      return;
-    }
-
-    if (!/^[0-9]{6}$/.test(booking.pinCode)) {
-      alert("Please enter a valid 6-digit PIN code.");
-      return;
-    }
+    setBookingMessage("");
 
     if (!onBookPiercing) {
-      alert(
-        "Online booking is not connected yet. Your booking has NOT been submitted."
+      setBookingMessage(
+        "Online booking is not connected. Your request was not submitted."
       );
       return;
     }
 
-    onBookPiercing({
-      ...booking,
-      service: selectedService,
-    });
+    if (!selectedService) {
+      setBookingMessage("Please select an active piercing service.");
+      return;
+    }
+
+    if (!/^[0-9]{10}$/.test(booking.phone)) {
+      setBookingMessage("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+
+    if (!/^[0-9]{6}$/.test(booking.pinCode)) {
+      setBookingMessage("Please enter a valid 6-digit Indian PIN code.");
+      return;
+    }
+
+    if (booking.date < getLocalDate()) {
+      setBookingMessage("Please select a future booking date.");
+      return;
+    }
+
+    if (!booking.time) {
+      setBookingMessage("Please select a booking time.");
+      return;
+    }
+
+    if (!isAtLeast18(booking.dateOfBirth)) {
+      setBookingMessage("Piercing booking requires the customer to be at least 18 years old.");
+      return;
+    }
+
+    if (!booking.ageAttested) {
+      setBookingMessage("Please confirm your age.");
+      return;
+    }
+
+    if (!booking.consentAccepted) {
+      setBookingMessage("Please accept the booking consent.");
+      return;
+    }
+
+    setBookingLoading(true);
+
+    try {
+      const result = await onBookPiercing({
+        name: booking.name.trim(),
+        phone: booking.phone.trim(),
+        address: booking.address.trim(),
+        date: booking.date,
+        time: booking.time,
+        serviceId: selectedService.id,
+        pinCode: booking.pinCode.trim(),
+        dateOfBirth: booking.dateOfBirth,
+        ageAttested: booking.ageAttested,
+        consentAccepted: booking.consentAccepted,
+        customerNotes: booking.customerNotes.trim(),
+      });
+
+      if (!result?.booking_id) {
+        throw new Error(
+          "Booking reference was not returned. Please contact MISHTIKA support before submitting again."
+        );
+      }
+
+      setBookingMessage(
+        `Booking request received. Reference: ${result.booking_id}`
+      );
+
+      setBooking({
+        name: "",
+        phone: "",
+        date: "",
+        time: "",
+        dateOfBirth: "",
+        address: "",
+        pinCode: "",
+        ageAttested: false,
+        consentAccepted: false,
+        customerNotes: "",
+      });
+
+      setSelectedServiceId("");
+    } catch (error) {
+      setBookingMessage(
+        error?.message || "Booking request failed. Please try again."
+      );
+    } finally {
+      setBookingLoading(false);
+    }
   };
 
   const submitComplaint = () => {
@@ -307,9 +343,7 @@ export default function MarketplaceHome({
           font-family: Arial, Helvetica, sans-serif;
         }
 
-        .mishtika-home * {
-          box-sizing: border-box;
-        }
+        .mishtika-home * { box-sizing: border-box; }
 
         .ms-container {
           width: min(1180px, 92%);
@@ -362,9 +396,7 @@ export default function MarketplaceHome({
           font-size: 13px;
         }
 
-        .ms-nav-links a:hover {
-          color: var(--gold);
-        }
+        .ms-nav-links a:hover { color: var(--gold); }
 
         .ms-gold-btn {
           border: 0;
@@ -376,14 +408,8 @@ export default function MarketplaceHome({
           cursor: pointer;
         }
 
-        .ms-gold-btn:hover {
-          background: var(--gold-light);
-        }
-
-        .ms-gold-btn:disabled {
-          opacity: .5;
-          cursor: not-allowed;
-        }
+        .ms-gold-btn:hover { background: var(--gold-light); }
+        .ms-gold-btn:disabled { opacity: .5; cursor: not-allowed; }
 
         .ms-outline-btn {
           border: 1px solid var(--gold);
@@ -426,14 +452,13 @@ export default function MarketplaceHome({
           position: absolute;
           inset: 0;
           z-index: -1;
-          background:
-            linear-gradient(
-              90deg,
-              rgba(0,0,0,.96) 0%,
-              rgba(0,0,0,.82) 35%,
-              rgba(0,0,0,.35) 75%,
-              rgba(0,0,0,.55) 100%
-            );
+          background: linear-gradient(
+            90deg,
+            rgba(0,0,0,.96) 0%,
+            rgba(0,0,0,.82) 35%,
+            rgba(0,0,0,.35) 75%,
+            rgba(0,0,0,.55) 100%
+          );
         }
 
         .ms-hero-content {
@@ -457,9 +482,7 @@ export default function MarketplaceHome({
           max-width: 650px;
         }
 
-        .ms-hero h1 span {
-          color: var(--gold);
-        }
+        .ms-hero h1 span { color: var(--gold); }
 
         .ms-hero p {
           max-width: 470px;
@@ -501,7 +524,6 @@ export default function MarketplaceHome({
           gap: 9px;
           overflow-x: auto;
           padding: 4px 0 15px;
-          scrollbar-width: thin;
         }
 
         .ms-category {
@@ -520,10 +542,9 @@ export default function MarketplaceHome({
           font-weight: 800;
         }
 
-        .ms-search,
-        .ms-field {
+        .ms-search, .ms-field {
           width: 100%;
-          margin: 10px 0;
+          margin: 7px 0;
           padding: 14px;
           border: 1px solid #393328;
           border-radius: 6px;
@@ -532,8 +553,7 @@ export default function MarketplaceHome({
           font-size: 14px;
         }
 
-        .ms-search:focus,
-        .ms-field:focus {
+        .ms-search:focus, .ms-field:focus {
           outline: 1px solid var(--gold);
           border-color: var(--gold);
         }
@@ -564,13 +584,9 @@ export default function MarketplaceHome({
           transition: transform .3s ease;
         }
 
-        .ms-card:hover .ms-card-image img {
-          transform: scale(1.04);
-        }
+        .ms-card:hover .ms-card-image img { transform: scale(1.04); }
 
-        .ms-card-body {
-          padding: 17px;
-        }
+        .ms-card-body { padding: 17px; }
 
         .ms-tag {
           color: var(--gold);
@@ -580,13 +596,9 @@ export default function MarketplaceHome({
           font-weight: 800;
         }
 
-        .ms-card h3 {
-          font-size: 16px;
-          margin: 9px 0;
-        }
+        .ms-card h3 { font-size: 16px; margin: 9px 0; }
 
-        .ms-card p,
-        .ms-service p {
+        .ms-card p, .ms-service p {
           color: #aaa;
           font-size: 12px;
           line-height: 1.6;
@@ -621,26 +633,21 @@ export default function MarketplaceHome({
           gap: 14px;
         }
 
-        .ms-service,
-        .ms-panel {
+        .ms-service, .ms-panel {
           border: 1px solid #393328;
           background: #151515;
           border-radius: 8px;
           padding: 20px;
         }
 
-        .ms-service h3 {
-          color: var(--gold);
-        }
+        .ms-service h3 { color: var(--gold); }
 
         .ms-panel {
           margin-top: 22px;
           scroll-margin-top: 90px;
         }
 
-        .ms-panel h2 {
-          color: var(--gold);
-        }
+        .ms-panel h2 { color: var(--gold); }
 
         .ms-form {
           display: grid;
@@ -648,8 +655,32 @@ export default function MarketplaceHome({
           gap: 12px;
         }
 
-        .ms-form button {
+        .ms-form button { grid-column: 1 / -1; }
+
+        .ms-check {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          color: #ddd;
+          font-size: 13px;
+          line-height: 1.5;
+          padding: 8px 0;
           grid-column: 1 / -1;
+        }
+
+        .ms-check input {
+          accent-color: var(--gold);
+          margin-top: 3px;
+        }
+
+        .ms-message {
+          grid-column: 1 / -1;
+          padding: 12px;
+          border: 1px solid #66551f;
+          border-radius: 6px;
+          color: var(--gold-light);
+          line-height: 1.5;
+          overflow-wrap: anywhere;
         }
 
         .ms-empty {
@@ -667,9 +698,7 @@ export default function MarketplaceHome({
           background: #15130e;
         }
 
-        .ms-promo h2 {
-          color: var(--gold);
-        }
+        .ms-promo h2 { color: var(--gold); }
 
         .ms-cart-row {
           display: flex;
@@ -705,71 +734,34 @@ export default function MarketplaceHome({
         }
 
         @media(max-width:760px) {
-          .ms-nav {
-            min-height: 64px;
-          }
-
-          .ms-nav-links {
-            display: none;
-          }
-
+          .ms-nav { min-height: 64px; }
+          .ms-nav-links { display: none; }
           .ms-grid {
             grid-template-columns: repeat(2,minmax(0,1fr));
             gap: 12px;
           }
-
-          .ms-card-image {
-            height: 175px;
-          }
-
+          .ms-card-image { height: 175px; }
           .ms-service-grid {
             grid-template-columns: repeat(2,minmax(0,1fr));
           }
-
-          .ms-section {
-            padding: 40px 0;
-          }
-
-          .ms-hero {
-            min-height: 470px;
-          }
-
-          .ms-hero-models img {
-            min-height: 470px;
-          }
-
-          .ms-hero-content {
-            padding: 65px 0;
-          }
+          .ms-section { padding: 40px 0; }
+          .ms-hero { min-height: 470px; }
+          .ms-hero-models img { min-height: 470px; }
+          .ms-hero-content { padding: 65px 0; }
         }
 
         @media(max-width:390px) {
-          .ms-grid,
-          .ms-service-grid,
-          .ms-form {
+          .ms-grid, .ms-service-grid, .ms-form {
             grid-template-columns: 1fr;
           }
-
-          .ms-card-image {
-            height: 230px;
-          }
-
-          .ms-hero {
-            min-height: 440px;
-          }
-
-          .ms-hero-models img {
-            min-height: 440px;
-          }
-
-          .ms-hero h1 {
-            font-size: 38px;
-          }
+          .ms-card-image { height: 230px; }
+          .ms-hero { min-height: 440px; }
+          .ms-hero-models img { min-height: 440px; }
+          .ms-hero h1 { font-size: 38px; }
         }
 
         @media(prefers-reduced-motion: reduce) {
-          .mishtika-home *,
-          .mishtika-home *::before,
+          .mishtika-home *, .mishtika-home *::before,
           .mishtika-home *::after {
             scroll-behavior: auto !important;
             transition-duration: .01ms !important;
@@ -807,33 +799,18 @@ export default function MarketplaceHome({
         </div>
 
         <div className="ms-hero-content">
-          <div className="ms-eyebrow">
-            Discover the MISHTIKA Experience
-          </div>
-
-          <h1>
-            Your Style.
-            <br />
-            Your <span>Statement.</span>
-          </h1>
-
+          <div className="ms-eyebrow">Discover the MISHTIKA Experience</div>
+          <h1>Your Style.<br />Your <span>Statement.</span></h1>
           <p>
-            Explore beautiful artificial jewellery and
-            professional piercing services with MISHTIKA.
+            Explore beautiful artificial jewellery and professional
+            piercing services with MISHTIKA.
           </p>
 
           <div className="ms-hero-actions">
-            <button
-              className="ms-gold-btn"
-              onClick={() => scrollTo("shop")}
-            >
+            <button className="ms-gold-btn" onClick={() => scrollTo("shop")}>
               Explore Jewellery
             </button>
-
-            <button
-              className="ms-outline-btn"
-              onClick={() => scrollTo("piercing")}
-            >
+            <button className="ms-outline-btn" onClick={() => scrollTo("piercing")}>
               Explore Piercing
             </button>
           </div>
@@ -844,15 +821,9 @@ export default function MarketplaceHome({
         <section className="ms-section" id="shop">
           <div className="ms-container">
             <div className="ms-section-heading">
-              <div className="ms-eyebrow">
-                The MISHTIKA Collection
-              </div>
-
+              <div className="ms-eyebrow">The MISHTIKA Collection</div>
               <h2>Artificial Jewellery</h2>
-
-              <p>
-                Find your favourite style in one place.
-              </p>
+              <p>Find your favourite style in one place.</p>
             </div>
 
             <input
@@ -860,18 +831,14 @@ export default function MarketplaceHome({
               type="search"
               placeholder="Search jewellery, earrings, rings..."
               value={searchQuery}
-              onChange={(event) =>
-                setSearchQuery(event.target.value)
-              }
+              onChange={(event) => setSearchQuery(event.target.value)}
             />
 
             <div className="ms-category-row">
               {availableCategories.map((category) => (
                 <button
                   key={category}
-                  className={`ms-category ${
-                    selectedCategory === category ? "active" : ""
-                  }`}
+                  className={`ms-category ${selectedCategory === category ? "active" : ""}`}
                   onClick={() => setSelectedCategory(category)}
                 >
                   {category}
@@ -881,18 +848,13 @@ export default function MarketplaceHome({
 
             <div className="ms-grid">
               {filteredProducts.length === 0 ? (
-                <div className="ms-empty">
-                  No matching items found.
-                </div>
+                <div className="ms-empty">No matching items found.</div>
               ) : (
                 filteredProducts.map((item) => {
                   const price = item.price ?? item.selling_price;
 
                   return (
-                    <article
-                      className="ms-card"
-                      key={item.id}
-                    >
+                    <article className="ms-card" key={item.id}>
                       <div className="ms-card-image">
                         <img
                           src={item.image || item.image_url}
@@ -902,14 +864,8 @@ export default function MarketplaceHome({
                       </div>
 
                       <div className="ms-card-body">
-                        <div className="ms-tag">
-                          {item.category}
-                        </div>
-
-                        <h3>
-                          {item.name || item.title}
-                        </h3>
-
+                        <div className="ms-tag">{item.category}</div>
+                        <h3>{item.name || item.title}</h3>
                         <p>{item.description}</p>
 
                         <div className="ms-card-footer">
@@ -918,15 +874,10 @@ export default function MarketplaceHome({
                               ₹{Number(price).toLocaleString("en-IN")}
                             </span>
                           ) : (
-                            <span className="ms-tag">
-                              Jewellery
-                            </span>
+                            <span className="ms-tag">Jewellery</span>
                           )}
 
-                          <button
-                            className="ms-text-btn"
-                            onClick={() => selectProduct(item)}
-                          >
+                          <button className="ms-text-btn" onClick={() => selectProduct(item)}>
                             Product Details →
                           </button>
                         </div>
@@ -938,91 +889,51 @@ export default function MarketplaceHome({
             </div>
 
             {selectedProduct && (
-              <div
-                className="ms-panel"
-                id="product-details"
-              >
-                <div className="ms-eyebrow">
-                  Product Information
-                </div>
+              <div className="ms-panel" id="product-details">
+                <div className="ms-eyebrow">Product Information</div>
+                <h2>{selectedProduct.name || selectedProduct.title}</h2>
 
-                <h2>
-                  {selectedProduct.name || selectedProduct.title}
-                </h2>
-
-                {(selectedProduct.image ||
-                  selectedProduct.image_url) && (
+                {(selectedProduct.image || selectedProduct.image_url) && (
                   <div className="ms-card-image">
                     <img
-                      src={
-                        selectedProduct.image ||
-                        selectedProduct.image_url
-                      }
-                      alt={
-                        selectedProduct.name ||
-                        selectedProduct.title ||
-                        "Jewellery"
-                      }
+                      src={selectedProduct.image || selectedProduct.image_url}
+                      alt={selectedProduct.name || selectedProduct.title || "Jewellery"}
                     />
                   </div>
                 )}
 
                 <p>{selectedProduct.description}</p>
 
-                {(selectedProduct.price != null ||
-                  selectedProduct.selling_price != null) && (
+                {(selectedProduct.price != null || selectedProduct.selling_price != null) && (
                   <h3 className="ms-price">
-                    ₹
-                    {Number(
-                      selectedProduct.price ??
-                      selectedProduct.selling_price
-                    ).toLocaleString("en-IN")}
+                    ₹{Number(selectedProduct.price ?? selectedProduct.selling_price).toLocaleString("en-IN")}
                   </h3>
                 )}
 
-                <button
-                  className="ms-gold-btn"
-                  onClick={() => addToCart(selectedProduct)}
-                >
+                <button className="ms-gold-btn" onClick={() => addToCart(selectedProduct)}>
                   Add to Cart
                 </button>
 
-                <button
-                  className="ms-text-btn"
-                  onClick={() => setSelectedProduct(null)}
-                >
+                <button className="ms-text-btn" onClick={() => setSelectedProduct(null)}>
                   Close
                 </button>
               </div>
             )}
 
             <div className="ms-panel" id="cart">
-              <div className="ms-eyebrow">
-                Shopping Cart
-              </div>
-
+              <div className="ms-eyebrow">Shopping Cart</div>
               <h2>Your Cart</h2>
 
               {cart.length === 0 ? (
                 <p>Your cart is empty.</p>
               ) : (
                 cart.map((item) => (
-                  <div
-                    key={item.id}
-                    className="ms-cart-row"
-                  >
+                  <div key={item.id} className="ms-cart-row">
                     <div>
-                      <strong>
-                        {item.name || item.title}
-                      </strong>
-
-                      {(item.price != null ||
-                        item.selling_price != null) && (
+                      <strong>{item.name || item.title}</strong>
+                      {(item.price != null || item.selling_price != null) && (
                         <p className="ms-price">
-                          ₹
-                          {Number(
-                            item.price ?? item.selling_price
-                          ).toLocaleString("en-IN")}
+                          ₹{Number(item.price ?? item.selling_price).toLocaleString("en-IN")}
                         </p>
                       )}
                     </div>
@@ -1030,21 +941,15 @@ export default function MarketplaceHome({
                     <div className="ms-quantity-controls">
                       <button
                         className="ms-text-btn"
-                        onClick={() =>
-                          updateQuantity(item.id, -1)
-                        }
+                        onClick={() => updateQuantity(item.id, -1)}
                         aria-label="Decrease quantity"
                       >
                         −
                       </button>
-
                       <strong>{item.quantity}</strong>
-
                       <button
                         className="ms-text-btn"
-                        onClick={() =>
-                          updateQuantity(item.id, 1)
-                        }
+                        onClick={() => updateQuantity(item.id, 1)}
                         aria-label="Increase quantity"
                       >
                         +
@@ -1055,33 +960,25 @@ export default function MarketplaceHome({
               )}
 
               {cart.length > 0 && (
-                <>
-                  {hasCartPrices ? (
-                    <div className="ms-cart-total">
-                      <span>Subtotal</span>
-                      <span>
-                        ₹{cartTotal.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  ) : (
-                    <p>
-                      Complete product pricing is not available yet.
-                    </p>
-                  )}
-                </>
+                hasCartPrices ? (
+                  <div className="ms-cart-total">
+                    <span>Subtotal</span>
+                    <span>₹{cartTotal.toLocaleString("en-IN")}</span>
+                  </div>
+                ) : (
+                  <p>Complete product pricing is not available yet.</p>
+                )
               )}
 
-              <p>
-                All India jewellery orders: prepaid payment only.
-                COD is not available.
-              </p>
+              <p>All India jewellery orders: prepaid payment only. COD is not available.</p>
+              <p>Prepaid checkout is not active yet. No order or payment will be created.</p>
 
               <button
                 className="ms-gold-btn"
                 onClick={submitCheckout}
-                disabled={!cart.length || !hasCartPrices}
+                disabled={!cart.length || !hasCartPrices || !onCheckout}
               >
-                Proceed to Prepaid Checkout
+                Prepaid Checkout (Not Yet Available)
               </button>
             </div>
           </div>
@@ -1090,39 +987,43 @@ export default function MarketplaceHome({
         <section className="ms-section" id="piercing">
           <div className="ms-container">
             <div className="ms-section-heading">
-              <div className="ms-eyebrow">
-                Professional Piercing
-              </div>
-
+              <div className="ms-eyebrow">Professional Piercing</div>
               <h2>Make Your Statement</h2>
-
-              <p>
-                Professional service with sterile,
-                single-use supplies.
-              </p>
+              <p>Professional service with sterile, single-use supplies.</p>
             </div>
 
+            {serviceLoadError && (
+              <div className="ms-message" role="alert">
+                {serviceLoadError}
+              </div>
+            )}
+
             <div className="ms-service-grid">
-              {SERVICES.map((service) => (
-                <div
-                  className="ms-service"
-                  key={service.name}
-                >
-                  <h3>{service.name}</h3>
-
-                  <p>{service.description}</p>
-
-                  <button
-                    className="ms-text-btn"
-                    onClick={() => {
-                      setSelectedService(service.name);
-                      scrollTo("booking");
-                    }}
-                  >
-                    Select Service →
-                  </button>
+              {piercingServices.length === 0 ? (
+                <div className="ms-empty">
+                  No active piercing services are currently available.
                 </div>
-              ))}
+              ) : (
+                piercingServices.map((service) => (
+                  <div className="ms-service" key={service.id}>
+                    <h3>{service.name}</h3>
+                    <p>{service.category || "Professional piercing"}</p>
+                    {service.duration_minutes ? (
+                      <p>Duration: {service.duration_minutes} minutes</p>
+                    ) : null}
+
+                    <button
+                      className="ms-text-btn"
+                      onClick={() => {
+                        setSelectedServiceId(service.id);
+                        scrollTo("booking");
+                      }}
+                    >
+                      Select Service →
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </section>
@@ -1130,33 +1031,19 @@ export default function MarketplaceHome({
         <section className="ms-section" id="booking">
           <div className="ms-container">
             <div className="ms-section-heading">
-              <div className="ms-eyebrow">
-                MISHTIKA Booking
-              </div>
-
+              <div className="ms-eyebrow">MISHTIKA Booking</div>
               <h2>Book Your Piercing</h2>
-
-              <p>
-                Send your booking request through the website.
-              </p>
+              <p>Send your booking request through the website.</p>
             </div>
 
-            <form
-              className="ms-panel ms-form"
-              onSubmit={submitBooking}
-            >
+            <form className="ms-panel ms-form" onSubmit={submitBooking}>
               <input
                 className="ms-field"
                 placeholder="Full Name"
                 autoComplete="name"
                 required
                 value={booking.name}
-                onChange={(event) =>
-                  setBooking({
-                    ...booking,
-                    name: event.target.value,
-                  })
-                }
+                onChange={(event) => updateBooking("name", event.target.value)}
               />
 
               <input
@@ -1168,32 +1055,19 @@ export default function MarketplaceHome({
                 required
                 value={booking.phone}
                 onChange={(event) =>
-                  setBooking({
-                    ...booking,
-                    phone: event.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, 10),
-                  })
+                  updateBooking("phone", event.target.value.replace(/\D/g, "").slice(0, 10))
                 }
               />
 
               <select
                 className="ms-field"
                 required
-                value={selectedService}
-                onChange={(event) =>
-                  setSelectedService(event.target.value)
-                }
+                value={selectedServiceId}
+                onChange={(event) => setSelectedServiceId(event.target.value)}
               >
-                <option value="">
-                  Select Piercing Service
-                </option>
-
-                {SERVICES.map((service) => (
-                  <option
-                    key={service.name}
-                    value={service.name}
-                  >
+                <option value="">Select Piercing Service</option>
+                {piercingServices.map((service) => (
+                  <option key={service.id} value={service.id}>
                     {service.name}
                   </option>
                 ))}
@@ -1203,14 +1077,28 @@ export default function MarketplaceHome({
                 className="ms-field"
                 type="date"
                 required
-                min={new Date().toISOString().split("T")[0]}
+                min={getLocalDate()}
                 value={booking.date}
-                onChange={(event) =>
-                  setBooking({
-                    ...booking,
-                    date: event.target.value,
-                  })
-                }
+                onChange={(event) => updateBooking("date", event.target.value)}
+              />
+
+              <input
+                className="ms-field"
+                type="time"
+                required
+                min="09:00"
+                max="17:30"
+                value={booking.time}
+                onChange={(event) => updateBooking("time", event.target.value)}
+              />
+
+              <input
+                className="ms-field"
+                type="date"
+                required
+                max={getLocalDate()}
+                value={booking.dateOfBirth}
+                onChange={(event) => updateBooking("dateOfBirth", event.target.value)}
               />
 
               <input
@@ -1221,12 +1109,7 @@ export default function MarketplaceHome({
                 required
                 value={booking.pinCode}
                 onChange={(event) =>
-                  setBooking({
-                    ...booking,
-                    pinCode: event.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, 6),
-                  })
+                  updateBooking("pinCode", event.target.value.replace(/\D/g, "").slice(0, 6))
                 }
               />
 
@@ -1236,19 +1119,47 @@ export default function MarketplaceHome({
                 autoComplete="street-address"
                 required
                 value={booking.address}
-                onChange={(event) =>
-                  setBooking({
-                    ...booking,
-                    address: event.target.value,
-                  })
-                }
+                onChange={(event) => updateBooking("address", event.target.value)}
               />
+
+              <textarea
+                className="ms-field"
+                rows="3"
+                placeholder="Additional notes (optional)"
+                value={booking.customerNotes}
+                onChange={(event) => updateBooking("customerNotes", event.target.value)}
+              />
+
+              <label className="ms-check">
+                <input
+                  type="checkbox"
+                  checked={booking.ageAttested}
+                  onChange={(event) => updateBooking("ageAttested", event.target.checked)}
+                />
+                I confirm that I am at least 18 years old.
+              </label>
+
+              <label className="ms-check">
+                <input
+                  type="checkbox"
+                  checked={booking.consentAccepted}
+                  onChange={(event) => updateBooking("consentAccepted", event.target.checked)}
+                />
+                I have read and accept the piercing booking consent and understand that my request is subject to confirmation.
+              </label>
+
+              {bookingMessage && (
+                <div className="ms-message" role="status" aria-live="polite">
+                  {bookingMessage}
+                </div>
+              )}
 
               <button
                 className="ms-gold-btn"
                 type="submit"
+                disabled={bookingLoading || piercingServices.length === 0}
               >
-                Submit Booking Request
+                {bookingLoading ? "Submitting Request..." : "Submit Booking Request"}
               </button>
             </form>
           </div>
@@ -1257,47 +1168,27 @@ export default function MarketplaceHome({
         <section className="ms-section" id="contact">
           <div className="ms-container">
             <div className="ms-promo">
-              <div className="ms-eyebrow">
-                Your MISHTIKA Journey
-              </div>
-
+              <div className="ms-eyebrow">Your MISHTIKA Journey</div>
               <h2>Buy Jewellery Get Free Piercing</h2>
-
-              <p>
-                Explore our jewellery and professional
-                piercing services.
-              </p>
-
-              <button
-                className="ms-gold-btn"
-                onClick={() => scrollTo("booking")}
-              >
+              <p>Explore our jewellery and professional piercing services.</p>
+              <button className="ms-gold-btn" onClick={() => scrollTo("booking")}>
                 Book Through Website
               </button>
             </div>
 
             <div className="ms-panel" id="complaint">
               <h2>Customer Complaint</h2>
-
-              <p>
-                WhatsApp support is available only for
-                customer complaints.
-              </p>
+              <p>WhatsApp support is available only for customer complaints.</p>
 
               <textarea
                 className="ms-field"
                 rows="4"
                 placeholder="Write your complaint here..."
                 value={complaint}
-                onChange={(event) =>
-                  setComplaint(event.target.value)
-                }
+                onChange={(event) => setComplaint(event.target.value)}
               />
 
-              <button
-                className="ms-gold-btn"
-                onClick={submitComplaint}
-              >
+              <button className="ms-gold-btn" onClick={submitComplaint}>
                 Submit Complaint on WhatsApp
               </button>
             </div>
@@ -1308,19 +1199,9 @@ export default function MarketplaceHome({
       <footer className="ms-footer">
         <div className="ms-container">
           <div className="ms-logo">MISHTIKA</div>
-
-          <p>
-            MISHTIKA ARTIFICIAL JEWELLERY AND PIERCING
-          </p>
-
-          <p>
-            Artificial Jewellery & Professional Piercing
-          </p>
-
-          <p>
-            © {new Date().getFullYear()} MISHTIKA.
-            All rights reserved.
-          </p>
+          <p>MISHTIKA ARTIFICIAL JEWELLERY AND PIERCING</p>
+          <p>Artificial Jewellery & Professional Piercing</p>
+          <p>© {new Date().getFullYear()} MISHTIKA. All rights reserved.</p>
         </div>
       </footer>
     </div>
