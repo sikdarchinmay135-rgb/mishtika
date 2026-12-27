@@ -10,6 +10,7 @@ import ArtistRegistration from "./components/ArtistRegistration.jsx";
 import OwnerAdminLogin from "./components/OwnerAdminLogin.jsx";
 import OwnerAdminGate from "./components/OwnerAdminGate.jsx";
 import OwnerAdminDashboard from "./components/OwnerAdminDashboard.jsx";
+import FirstOwnerSetup from "./components/FirstOwnerSetup.jsx";
 
 import { supabase } from "./lib/supabase.js";
 import "./styles/marketplace.css";
@@ -139,7 +140,6 @@ function CustomerMarketplace() {
           throw categoryError;
         }
 
-        // Load every active product category.
         const allCategories = categoryRows || [];
 
         const categoryById = new Map(
@@ -149,7 +149,6 @@ function CustomerMarketplace() {
           ])
         );
 
-        // Build complete parent > child category paths.
         const getCategoryPath = (
           categoryId,
           visited = new Set()
@@ -462,8 +461,15 @@ export default function App() {
     path === "/owner-admin" ||
     path === "/admin";
 
+  const isFirstOwnerSetupRoute =
+    path === "/first-owner-setup";
+
   const isArtistRegistrationRoute =
     path === "/artist-registration";
+
+  if (isFirstOwnerSetupRoute) {
+    return <FirstOwnerSetup />;
+  }
 
   if (isAdminRoute) {
     return <OwnerAdminApp />;
