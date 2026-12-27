@@ -1,21 +1,25 @@
 
 import React, { useEffect, useState } from "react";
+import { INITIAL_PASSWORD_RECOVERY } from "../lib/supabase.js";
 
 const FIRST_OWNER_SETUP_URL = "/first-owner-setup";
-
 const EMAIL_KEY = "mishtika_owner_recovery_email";
 
 function hasRecoveryCallback() {
-  const url = new URL(window.location.href);
-  const hash = new URLSearchParams(
-    url.hash.replace(/^#/, "")
-  );
+  if (typeof window === "undefined") return false;
 
-  return (
-    url.searchParams.has("code") ||
-    url.searchParams.get("type") === "recovery" ||
-    hash.get("type") === "recovery"
-  );
+  try {
+    const url = new URL(window.location.href);
+    const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+
+    return (
+      url.searchParams.has("code") ||
+      url.searchParams.get("type") === "recovery" ||
+      hash.get("type") === "recovery"
+    );
+  } catch {
+    return false;
+  }
 }
 
 function getSavedEmail() {
@@ -30,7 +34,7 @@ function saveEmail(value) {
   try {
     localStorage.setItem(EMAIL_KEY, value);
   } catch {
-    // Email retention is optional; authentication is not.
+    // Email retention is optional.
   }
 }
 
@@ -55,9 +59,7 @@ function createDeviceId() {
   } catch {}
 
   if (!globalThis.crypto?.getRandomValues) {
-    throw new Error(
-      "Secure device identification unavailable."
-    );
+    throw new Error("Secure device identification unavailable.");
   }
 
   const bytes = new Uint8Array(16);
@@ -90,13 +92,17 @@ export default function OwnerAdminLogin({
   authorizeAdmin,
   onAdminReady
 }) {
+  // Captured by supabase.js before Supabase can clean the callback URL.
   const [stage, setStage] = useState(
-    hasRecoveryCallback() ? "recovering" : "login"
+    INITIAL_PASSWORD_RECOVERY || hasRecoveryCallback()
+      ? "recovering"
+      : "login"
   );
 
   const [email, setEmail] = useState(getSavedEmail);
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
 
   const [factorId, setFactorId] = useState("");
@@ -115,28 +121,22 @@ export default function OwnerAdminLogin({
 
   const checkDeviceAuthorization = async () => {
     const { data, error: functionError } =
-      await supabase.functions.invoke(
-        "admin-session-guard",
-        {
-          body: {
-            device_id: createDeviceId(),
-            device_label: (
-              navigator.userAgent ||
-              "MISHTIKA Owner Admin Browser"
-            ).slice(0, 120),
-            trust_device: true
-          }
+      await supabase.functions.invoke("admin-session-guard", {
+        body: {
+          device_id: createDeviceId(),
+          device_label: (
+            navigator.userAgent || "MISHTIKA Owner Admin Browser"
+          ).slice(0, 120),
+          trust_device: true
         }
-      );
+      });
 
     if (functionError || data?.allowed !== true) {
       let detail = data?.error || data?.reason;
 
       if (!detail && functionError?.context?.json) {
         try {
-          const response =
-            await functionError.context.json();
-
+          const response = await functionError.context.json();
           detail = response?.error || response?.reason;
         } catch {}
       }
@@ -155,15 +155,12 @@ export default function OwnerAdminLogin({
     const {
       data: assurance,
       error: assuranceError
-    } = await supabase.auth.mfa
-      .getAuthenticatorAssuranceLevel();
+    } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 
     if (assuranceError) throw assuranceError;
 
     if (assurance?.currentLevel !== "aal2") {
-      throw new Error(
-        "AAL2 authentication is required."
-      );
+      throw new Error("AAL2 authentication is required.");
     }
 
     await checkDeviceAuthorization();
@@ -172,8 +169,7 @@ export default function OwnerAdminLogin({
 
     if (!result || result.authorized !== true) {
       throw new Error(
-        result?.error ||
-        "Owner Admin authorization failed."
+        result?.error || "Owner Admin authorization failed."
       );
     }
 
@@ -222,9 +218,7 @@ export default function OwnerAdminLogin({
     if (enrollError) throw enrollError;
 
     if (!data?.id || !data?.totp?.qr_code) {
-      throw new Error(
-        "Incomplete authenticator enrollment response."
-      );
+      throw new Error("Incomplete authenticator enrollment response.");
     }
 
     setFactorId(data.id);
@@ -255,8 +249,7 @@ export default function OwnerAdminLogin({
     const {
       data: assurance,
       error: assuranceError
-    } = await supabase.auth.mfa
-      .getAuthenticatorAssuranceLevel();
+    } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 
     if (assuranceError) throw assuranceError;
 
@@ -276,17 +269,14 @@ export default function OwnerAdminLogin({
       const cleanEmail = email.trim().toLowerCase();
 
       if (!cleanEmail || !password) {
-        throw new Error(
-          "Enter your authorized email and password."
-        );
+        throw new Error("Enter your authorized email and password.");
       }
 
-      const {
-        error: loginError
-      } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password
-      });
+      const { error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password
+        });
 
       if (loginError) throw loginError;
 
@@ -312,15 +302,11 @@ export default function OwnerAdminLogin({
 
     try {
       if (!cleanEmail) {
-        throw new Error(
-          "Enter your authorized email address first."
-        );
+        throw new Error("Enter your authorized email address first.");
       }
 
       if (!supabase) {
-        throw new Error(
-          "Supabase client is not configured."
-        );
+        throw new Error("Supabase client is not configured.");
       }
 
       saveEmail(cleanEmail);
@@ -333,10 +319,9 @@ export default function OwnerAdminLogin({
 
       const {
         error: resetError
-      } = await supabase.auth.resetPasswordForEmail(
-        cleanEmail,
-        { redirectTo }
-      );
+      } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo
+      });
 
       if (resetError) throw resetError;
 
@@ -347,16 +332,14 @@ export default function OwnerAdminLogin({
       );
     } catch (err) {
       setError(
-        err?.message ||
-        "Unable to send password recovery email."
+        err?.message || "Unable to send password recovery email."
       );
     } finally {
       setLoading(false);
     }
   };
 
-  // SAVE NEW PASSWORD ONLY AFTER SUPABASE
-  // CONFIRMS A VALID RECOVERY SESSION.
+  // UPDATE PASSWORD ONLY AFTER A VALID RECOVERY SESSION.
   const handlePasswordUpdate = async event => {
     event.preventDefault();
     clearMessages();
@@ -373,6 +356,10 @@ export default function OwnerAdminLogin({
         throw new Error(
           "New password must contain at least 12 characters."
         );
+      }
+
+      if (newPassword !== confirmPassword) {
+        throw new Error("New Password and Confirm Password do not match.");
       }
 
       const {
@@ -406,15 +393,15 @@ export default function OwnerAdminLogin({
         );
       }
 
-      const {
-        error: updateError
-      } = await supabase.auth.updateUser({
-        password: newPassword
-      });
+      const { error: updateError } =
+        await supabase.auth.updateUser({
+          password: newPassword
+        });
 
       if (updateError) throw updateError;
 
       setNewPassword("");
+      setConfirmPassword("");
       setPassword("");
       setOtp("");
       setFactorId("");
@@ -424,9 +411,8 @@ export default function OwnerAdminLogin({
 
       clearRecoveryUrl();
 
-      const {
-        error: signOutError
-      } = await supabase.auth.signOut();
+      const { error: signOutError } =
+        await supabase.auth.signOut();
 
       setStage("login");
 
@@ -440,10 +426,7 @@ export default function OwnerAdminLogin({
         );
       }
     } catch (err) {
-      setError(
-        err?.message ||
-        "Unable to update password."
-      );
+      setError(err?.message || "Unable to update password.");
     } finally {
       setLoading(false);
     }
@@ -456,43 +439,34 @@ export default function OwnerAdminLogin({
 
     try {
       if (!/^\d{6}$/.test(otp)) {
-        throw new Error(
-          "Enter the 6-digit authenticator code."
-        );
+        throw new Error("Enter the 6-digit authenticator code.");
       }
 
       const {
         data: challenge,
         error: challengeError
-      } = await supabase.auth.mfa.challenge({
-        factorId
-      });
+      } = await supabase.auth.mfa.challenge({ factorId });
 
       if (challengeError) throw challengeError;
 
       if (!challenge?.id) {
-        throw new Error(
-          "Unable to create authenticator challenge."
-        );
+        throw new Error("Unable to create authenticator challenge.");
       }
 
-      const {
-        error: verifyError
-      } = await supabase.auth.mfa.verify({
-        factorId,
-        challengeId: challenge.id,
-        code: otp
-      });
+      const { error: verifyError } =
+        await supabase.auth.mfa.verify({
+          factorId,
+          challengeId: challenge.id,
+          code: otp
+        });
 
       if (verifyError) throw verifyError;
 
       setOtp("");
-
       await checkAdminAuthorization();
     } catch (err) {
       setError(
-        err?.message ||
-        "Authenticator verification failed."
+        err?.message || "Authenticator verification failed."
       );
     } finally {
       setLoading(false);
@@ -506,33 +480,26 @@ export default function OwnerAdminLogin({
 
     try {
       if (!/^\d{6}$/.test(otp)) {
-        throw new Error(
-          "Enter the 6-digit authenticator code."
-        );
+        throw new Error("Enter the 6-digit authenticator code.");
       }
 
       const {
         data: challenge,
         error: challengeError
-      } = await supabase.auth.mfa.challenge({
-        factorId
-      });
+      } = await supabase.auth.mfa.challenge({ factorId });
 
       if (challengeError) throw challengeError;
 
       if (!challenge?.id) {
-        throw new Error(
-          "Unable to create authenticator challenge."
-        );
+        throw new Error("Unable to create authenticator challenge.");
       }
 
-      const {
-        error: verifyError
-      } = await supabase.auth.mfa.verify({
-        factorId,
-        challengeId: challenge.id,
-        code: otp
-      });
+      const { error: verifyError } =
+        await supabase.auth.mfa.verify({
+          factorId,
+          challengeId: challenge.id,
+          code: otp
+        });
 
       if (verifyError) throw verifyError;
 
@@ -575,24 +542,22 @@ export default function OwnerAdminLogin({
     setLoading(true);
 
     try {
-      const {
-        error: signOutError
-      } = await supabase.auth.signOut();
+      const { error: signOutError } =
+        await supabase.auth.signOut();
 
       if (signOutError) throw signOutError;
 
       setStage("login");
       setPassword("");
       setNewPassword("");
+      setConfirmPassword("");
       setOtp("");
       setFactorId("");
       setQrCode("");
       setSecret("");
       setRecoveryReady(false);
     } catch (err) {
-      setError(
-        err?.message || "Unable to sign out."
-      );
+      setError(err?.message || "Unable to sign out.");
     } finally {
       setLoading(false);
     }
@@ -603,8 +568,9 @@ export default function OwnerAdminLogin({
     let active = true;
     let recoveryHandled = false;
 
-    // Capture callback information before URL cleanup.
-    const recoveryCallbackAtLoad = hasRecoveryCallback();
+    // Use the flag captured before Supabase URL processing.
+    const recoveryCallbackAtLoad =
+      INITIAL_PASSWORD_RECOVERY || hasRecoveryCallback();
 
     const acceptRecoverySession = session => {
       if (
@@ -621,6 +587,7 @@ export default function OwnerAdminLogin({
       setError("");
       setPassword("");
       setNewPassword("");
+      setConfirmPassword("");
       setRecoveryReady(true);
       setStage("update-password");
       setMessage(
@@ -634,25 +601,23 @@ export default function OwnerAdminLogin({
 
     const {
       data: { subscription }
-    } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (!active) return;
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
 
-        if (event === "PASSWORD_RECOVERY") {
-          if (!acceptRecoverySession(session)) {
-            setRecoveryReady(false);
-            setStage("login");
-            setError(
-              "Supabase did not provide a valid recovery session. Request a fresh recovery link."
-            );
-          }
-        }
-
-        if (event === "SIGNED_OUT") {
+      if (event === "PASSWORD_RECOVERY") {
+        if (!acceptRecoverySession(session)) {
           setRecoveryReady(false);
+          setStage("login");
+          setError(
+            "Supabase did not provide a valid recovery session. Request a fresh recovery link."
+          );
         }
       }
-    );
+
+      if (event === "SIGNED_OUT") {
+        setRecoveryReady(false);
+      }
+    });
 
     async function inspectSession() {
       try {
@@ -662,9 +627,8 @@ export default function OwnerAdminLogin({
             "Verifying the password recovery session..."
           );
 
-          // Check whether Supabase has exchanged the callback
-          // code and established a valid recovery session.
-          for (let attempt = 0; attempt < 10; attempt++) {
+          // Allow Supabase PKCE callback processing to complete.
+          for (let attempt = 0; attempt < 15; attempt++) {
             if (!active || recoveryHandled) return;
 
             const {
@@ -674,7 +638,7 @@ export default function OwnerAdminLogin({
 
             if (sessionError) throw sessionError;
 
-            if (data?.session) {
+            if (data?.session?.access_token && data?.session?.user?.id) {
               acceptRecoverySession(data.session);
               return;
             }
@@ -767,9 +731,7 @@ export default function OwnerAdminLogin({
 
         {stage === "login" && (
           <form onSubmit={handleLogin}>
-            <label htmlFor="owner-email">
-              Email
-            </label>
+            <label htmlFor="owner-email">Email</label>
 
             <input
               id="owner-email"
@@ -778,32 +740,23 @@ export default function OwnerAdminLogin({
               value={email}
               onChange={event => {
                 setEmail(event.target.value);
-                saveEmail(
-                  event.target.value.trim().toLowerCase()
-                );
+                saveEmail(event.target.value.trim().toLowerCase());
               }}
               required
             />
 
-            <label htmlFor="owner-password">
-              Password
-            </label>
+            <label htmlFor="owner-password">Password</label>
 
             <input
               id="owner-password"
               type="password"
               autoComplete="current-password"
               value={password}
-              onChange={event =>
-                setPassword(event.target.value)
-              }
+              onChange={event => setPassword(event.target.value)}
               required
             />
 
-            <button
-              type="submit"
-              disabled={loading}
-            >
+            <button type="submit" disabled={loading}>
               {loading ? "Please wait..." : "Login"}
             </button>
 
@@ -831,11 +784,30 @@ export default function OwnerAdminLogin({
               autoComplete="new-password"
               minLength={12}
               value={newPassword}
-              onChange={event =>
-                setNewPassword(event.target.value)
-              }
+              onChange={event => setNewPassword(event.target.value)}
               required
             />
+
+            <label htmlFor="owner-confirm-password">
+              Confirm Password
+            </label>
+
+            <input
+              id="owner-confirm-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              value={confirmPassword}
+              onChange={event => setConfirmPassword(event.target.value)}
+              required
+            />
+
+            {confirmPassword.length > 0 &&
+              newPassword !== confirmPassword && (
+                <p className="owner-admin-login__error" role="alert">
+                  Passwords do not match.
+                </p>
+              )}
 
             <p>
               Use at least 12 characters. Do not reuse
@@ -847,12 +819,11 @@ export default function OwnerAdminLogin({
               disabled={
                 loading ||
                 !recoveryReady ||
-                newPassword.length < 12
+                newPassword.length < 12 ||
+                newPassword !== confirmPassword
               }
             >
-              {loading
-                ? "Updating..."
-                : "Update Password"}
+              {loading ? "Updating..." : "Update Password"}
             </button>
           </form>
         )}
@@ -872,8 +843,7 @@ export default function OwnerAdminLogin({
 
             {secret && (
               <p>
-                Manual setup key:{" "}
-                <strong>{secret}</strong>
+                Manual setup key: <strong>{secret}</strong>
               </p>
             )}
 
@@ -890,9 +860,7 @@ export default function OwnerAdminLogin({
               value={otp}
               onChange={event =>
                 setOtp(
-                  event.target.value
-                    .replace(/\D/g, "")
-                    .slice(0, 6)
+                  event.target.value.replace(/\D/g, "").slice(0, 6)
                 )
               }
               required
@@ -902,9 +870,7 @@ export default function OwnerAdminLogin({
               type="submit"
               disabled={loading || otp.length !== 6}
             >
-              {loading
-                ? "Verifying..."
-                : "Verify and Enable MFA"}
+              {loading ? "Verifying..." : "Verify and Enable MFA"}
             </button>
           </form>
         )}
@@ -931,9 +897,7 @@ export default function OwnerAdminLogin({
               value={otp}
               onChange={event =>
                 setOtp(
-                  event.target.value
-                    .replace(/\D/g, "")
-                    .slice(0, 6)
+                  event.target.value.replace(/\D/g, "").slice(0, 6)
                 )
               }
               required
