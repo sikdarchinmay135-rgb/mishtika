@@ -1,7 +1,7 @@
+
 import React, { useEffect, useState } from "react";
 
-const FIRST_OWNER_SETUP_URL =
-  "https://cmvqrrxdtzlozjjsxdtz.supabase.co/functions/v1/mishtika-first-owner-setup";
+const FIRST_OWNER_SETUP_URL = "/first-owner-setup";
 
 const EMAIL_KEY = "mishtika_owner_recovery_email";
 
@@ -678,11 +678,7 @@ export default function OwnerAdminLogin({
   }, []);
 
   const openFirstOwnerSetup = () => {
-    window.open(
-      FIRST_OWNER_SETUP_URL,
-      "_blank",
-      "noopener,noreferrer"
-    );
+    window.location.assign(FIRST_OWNER_SETUP_URL);
   };
 
   return (
