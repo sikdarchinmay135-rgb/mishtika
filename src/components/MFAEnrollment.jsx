@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 
 export default function MFAEnrollment({ supabase }) {
@@ -7,6 +8,8 @@ export default function MFAEnrollment({ supabase }) {
 
   const [user, setUser] = useState(null);
   const [factorId, setFactorId] = useState("");
+  const [pendingFactorId, setPendingFactorId] = useState("");
+
   const [qrCode, setQrCode] = useState("");
   const [secret, setSecret] = useState("");
   const [otp, setOtp] = useState("");
@@ -49,26 +52,38 @@ export default function MFAEnrollment({ supabase }) {
 
         setUser(user);
 
-        const { data, error: factorsError } =
-          await supabase.auth.mfa.listFactors();
+        const {
+          data,
+          error: factorsError,
+        } = await supabase.auth.mfa.listFactors();
 
         if (factorsError) throw factorsError;
-
         if (!active) return;
 
         const verifiedFactor = (data?.totp || []).find(
           (factor) => factor.status === "verified"
         );
 
+        const pendingFactor = (data?.totp || []).find(
+          (factor) => factor.status === "unverified"
+        );
+
         if (verifiedFactor) {
           setFactorId(verifiedFactor.id);
+          setPendingFactorId("");
           setStatus("verified");
+        } else if (pendingFactor) {
+          setFactorId("");
+          setPendingFactorId(pendingFactor.id);
+          setStatus("pending-existing");
         } else {
+          setFactorId("");
+          setPendingFactorId("");
           setStatus("not-enrolled");
         }
       } catch (err) {
         if (active) {
-          setError(err.message || "Unable to check MFA status.");
+          setError(err?.message || "Unable to check MFA status.");
           setStatus("error");
         }
       } finally {
@@ -91,11 +106,43 @@ export default function MFAEnrollment({ supabase }) {
       setError("");
       setMessage("");
 
-      const { data, error: enrollError } =
-        await supabase.auth.mfa.enroll({
-          factorType: "totp",
-          friendlyName: "MISHTIKA Owner Admin",
-        });
+      const {
+        data: factors,
+        error: factorsError,
+      } = await supabase.auth.mfa.listFactors();
+
+      if (factorsError) throw factorsError;
+
+      const verified = (factors?.totp || []).find(
+        (factor) => factor.status === "verified"
+      );
+
+      if (verified) {
+        setFactorId(verified.id);
+        setStatus("verified");
+        return;
+      }
+
+      const pending = (factors?.totp || []).find(
+        (factor) => factor.status === "unverified"
+      );
+
+      if (pending) {
+        setPendingFactorId(pending.id);
+        setStatus("pending-existing");
+        setMessage(
+          "An incomplete authenticator enrollment was found. Resolve it before starting another enrollment."
+        );
+        return;
+      }
+
+      const {
+        data,
+        error: enrollError,
+      } = await supabase.auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: "MISHTIKA Owner Admin",
+      });
 
       if (enrollError) throw enrollError;
 
@@ -104,13 +151,88 @@ export default function MFAEnrollment({ supabase }) {
       }
 
       setFactorId(data.id);
+      setPendingFactorId("");
       setQrCode(data.totp.qr_code);
       setSecret(data.totp.secret || "");
+      setOtp("");
       setStatus("pending");
 
-      setMessage("Scan the QR code using Google Authenticator.");
+      setMessage(
+        "Scan the new QR code using Google Authenticator, then verify a fresh six-digit code."
+      );
     } catch (err) {
-      setError(err.message || "MFA enrollment failed.");
+      setError(err?.message || "MFA enrollment failed.");
+    } finally {
+      setEnrolling(false);
+    }
+  }
+
+  async function cancelPendingEnrollment() {
+    if (!supabase || !pendingFactorId || enrolling) return;
+
+    try {
+      setEnrolling(true);
+      setError("");
+      setMessage("");
+
+      const {
+        data: factors,
+        error: factorsError,
+      } = await supabase.auth.mfa.listFactors();
+
+      if (factorsError) throw factorsError;
+
+      const pending = (factors?.totp || []).find(
+        (factor) =>
+          factor.id === pendingFactorId &&
+          factor.status === "unverified"
+      );
+
+      if (!pending) {
+        throw new Error(
+          "Pending factor could not be confirmed. Refresh and check MFA status again."
+        );
+      }
+
+      const {
+        error: removeError,
+      } = await supabase.auth.mfa.unenroll({
+        factorId: pending.id,
+      });
+
+      if (removeError) throw removeError;
+
+      const {
+        data: refreshed,
+        error: refreshError,
+      } = await supabase.auth.mfa.listFactors();
+
+      if (refreshError) throw refreshError;
+
+      const stillExists = (refreshed?.totp || []).some(
+        (factor) => factor.id === pending.id
+      );
+
+      if (stillExists) {
+        throw new Error(
+          "Supabase has not confirmed removal. Do not start another enrollment yet."
+        );
+      }
+
+      setPendingFactorId("");
+      setFactorId("");
+      setQrCode("");
+      setSecret("");
+      setOtp("");
+      setStatus("not-enrolled");
+
+      setMessage(
+        "Incomplete enrollment cancelled. You can now start a fresh authenticator enrollment."
+      );
+    } catch (err) {
+      setError(
+        err?.message || "Unable to cancel incomplete enrollment."
+      );
     } finally {
       setEnrolling(false);
     }
@@ -180,10 +302,15 @@ export default function MFAEnrollment({ supabase }) {
       setOtp("");
       setQrCode("");
       setSecret("");
+      setPendingFactorId("");
 
-      setMessage("TOTP MFA successfully enrolled and verified.");
+      setMessage(
+        "TOTP MFA successfully enrolled and verified."
+      );
     } catch (err) {
-      setError(err.message || "OTP verification failed. Try again.");
+      setError(
+        err?.message || "OTP verification failed. Try again."
+      );
     } finally {
       setVerifying(false);
     }
@@ -244,6 +371,33 @@ export default function MFAEnrollment({ supabase }) {
         </div>
       )}
 
+      {status === "pending-existing" && (
+        <div>
+          <h3>Incomplete Enrollment Found</h3>
+
+          <p>
+            An unfinished authenticator setup exists for this
+            account. Its original QR code and secret cannot be
+            recovered from Supabase.
+          </p>
+
+          <p>
+            Cancel the incomplete enrollment only if you no
+            longer have the original QR code or setup key.
+          </p>
+
+          <button
+            type="button"
+            onClick={cancelPendingEnrollment}
+            disabled={enrolling}
+          >
+            {enrolling
+              ? "Checking and cancelling..."
+              : "Cancel Incomplete Enrollment"}
+          </button>
+        </div>
+      )}
+
       {status === "not-enrolled" && (
         <div>
           <h3>Enable Two-Factor Authentication</h3>
@@ -279,7 +433,7 @@ export default function MFAEnrollment({ supabase }) {
           )}
 
           <p>
-            Open Google Authenticator and scan this QR code.
+            Open Google Authenticator and scan this new QR code.
           </p>
 
           {secret && (
@@ -312,7 +466,7 @@ export default function MFAEnrollment({ supabase }) {
               maxLength={6}
               value={otp}
               onChange={(event) =>
-                setOtp(event.target.value.replace(/\D/g, ""))
+                setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
               }
               placeholder="000000"
               required
