@@ -4,6 +4,8 @@ import { INITIAL_PASSWORD_RECOVERY } from "../lib/supabase.js";
 
 const FIRST_OWNER_SETUP_URL = "/first-owner-setup";
 const EMAIL_KEY = "mishtika_owner_recovery_email";
+const RECOVERY_TIMEOUT_MS = 12000;
+const RECOVERY_POLL_INTERVAL_MS = 400;
 
 function hasRecoveryCallback() {
   if (typeof window === "undefined") return false;
@@ -92,7 +94,6 @@ export default function OwnerAdminLogin({
   authorizeAdmin,
   onAdminReady
 }) {
-  // Captured by supabase.js before Supabase can clean the callback URL.
   const [stage, setStage] = useState(
     INITIAL_PASSWORD_RECOVERY || hasRecoveryCallback()
       ? "recovering"
@@ -567,8 +568,9 @@ export default function OwnerAdminLogin({
   useEffect(() => {
     let active = true;
     let recoveryHandled = false;
+    let recoveryTimedOut = false;
+    let timeoutId = null;
 
-    // Use the flag captured before Supabase URL processing.
     const recoveryCallbackAtLoad =
       INITIAL_PASSWORD_RECOVERY || hasRecoveryCallback();
 
@@ -576,6 +578,7 @@ export default function OwnerAdminLogin({
       if (
         !active ||
         recoveryHandled ||
+        recoveryTimedOut ||
         !session?.access_token ||
         !session?.user?.id
       ) {
@@ -583,6 +586,11 @@ export default function OwnerAdminLogin({
       }
 
       recoveryHandled = true;
+
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
 
       setError("");
       setPassword("");
@@ -602,15 +610,11 @@ export default function OwnerAdminLogin({
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!active) return;
+      if (!active || recoveryHandled || recoveryTimedOut) return;
 
       if (event === "PASSWORD_RECOVERY") {
-        if (!acceptRecoverySession(session)) {
-          setRecoveryReady(false);
-          setStage("login");
-          setError(
-            "Supabase did not provide a valid recovery session. Request a fresh recovery link."
-          );
+        if (session?.access_token && session?.user?.id) {
+          acceptRecoverySession(session);
         }
       }
 
@@ -620,46 +624,75 @@ export default function OwnerAdminLogin({
     });
 
     async function inspectSession() {
-      try {
-        if (recoveryCallbackAtLoad) {
-          setStage("recovering");
-          setMessage(
-            "Verifying the password recovery session..."
+      if (recoveryCallbackAtLoad) {
+        setStage("recovering");
+        setRecoveryReady(false);
+        setMessage(
+          "Verifying the password recovery session..."
+        );
+
+        timeoutId = window.setTimeout(() => {
+          if (!active || recoveryHandled) return;
+
+          recoveryTimedOut = true;
+          setRecoveryReady(false);
+          setStage("login");
+          setMessage("");
+          setError(
+            "Recovery verification timed out. The link may have expired or already been used. Request a fresh recovery email."
           );
+        }, RECOVERY_TIMEOUT_MS);
 
-          // Allow Supabase PKCE callback processing to complete.
-          for (let attempt = 0; attempt < 15; attempt++) {
-            if (!active || recoveryHandled) return;
-
+        try {
+          while (active && !recoveryHandled && !recoveryTimedOut) {
             const {
               data,
               error: sessionError
             } = await supabase.auth.getSession();
 
-            if (sessionError) throw sessionError;
-
-            if (data?.session?.access_token && data?.session?.user?.id) {
-              acceptRecoverySession(data.session);
+            if (!active || recoveryHandled || recoveryTimedOut) {
               return;
             }
 
-            await new Promise(resolve =>
-              window.setTimeout(resolve, 500)
-            );
-          }
+            if (sessionError) throw sessionError;
 
-          if (active && !recoveryHandled) {
+            const session = data?.session;
+
+            if (
+              session?.access_token &&
+              session?.user?.id
+            ) {
+              acceptRecoverySession(session);
+              return;
+            }
+
+            await new Promise(resolve => {
+              window.setTimeout(resolve, RECOVERY_POLL_INTERVAL_MS);
+            });
+          }
+        } catch (err) {
+          if (active && !recoveryHandled && !recoveryTimedOut) {
+            recoveryTimedOut = true;
+
+            if (timeoutId !== null) {
+              window.clearTimeout(timeoutId);
+              timeoutId = null;
+            }
+
             setRecoveryReady(false);
             setStage("login");
             setMessage("");
             setError(
-              "Supabase could not verify this recovery link. It may have expired or already been used. Request a new recovery email."
+              err?.message ||
+              "Unable to verify the recovery session. Request a fresh recovery email."
             );
           }
-
-          return;
         }
 
+        return;
+      }
+
+      try {
         const {
           data,
           error: sessionError
@@ -687,6 +720,11 @@ export default function OwnerAdminLogin({
 
     return () => {
       active = false;
+
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
+
       subscription?.unsubscribe();
     };
   }, []);
