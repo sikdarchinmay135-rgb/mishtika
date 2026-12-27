@@ -1,3 +1,4 @@
+
 import { createClient } from "@supabase/supabase-js";
 
 /**
@@ -11,6 +12,27 @@ import { createClient } from "@supabase/supabase-js";
  * - Never hardcode Supabase keys.
  * - Configure environment variables in the staging environment.
  */
+
+// Capture the recovery callback BEFORE Supabase processes the URL.
+// This value remains available even if detectSessionInUrl cleans the URL.
+export const INITIAL_PASSWORD_RECOVERY = (() => {
+  if (typeof window === "undefined") return false;
+
+  try {
+    const url = new URL(window.location.href);
+    const hash = new URLSearchParams(
+      url.hash.replace(/^#/, "")
+    );
+
+    return (
+      url.searchParams.has("code") ||
+      url.searchParams.get("type") === "recovery" ||
+      hash.get("type") === "recovery"
+    );
+  } catch {
+    return false;
+  }
+})();
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
