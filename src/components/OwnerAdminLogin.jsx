@@ -355,8 +355,8 @@ export default function OwnerAdminLogin({
     }
   };
 
-  // SAVE NEW PASSWORD ONLY AFTER SUPABASE CONFIRMS
-  // THE PASSWORD_RECOVERY EVENT.
+  // SAVE NEW PASSWORD ONLY AFTER SUPABASE
+  // CONFIRMS A VALID RECOVERY SESSION.
   const handlePasswordUpdate = async event => {
     event.preventDefault();
     clearMessages();
@@ -598,8 +598,39 @@ export default function OwnerAdminLogin({
     }
   };
 
+  // PASSWORD RECOVERY SESSION HANDLING
   useEffect(() => {
     let active = true;
+    let recoveryHandled = false;
+
+    // Capture callback information before URL cleanup.
+    const recoveryCallbackAtLoad = hasRecoveryCallback();
+
+    const acceptRecoverySession = session => {
+      if (
+        !active ||
+        recoveryHandled ||
+        !session?.access_token ||
+        !session?.user?.id
+      ) {
+        return false;
+      }
+
+      recoveryHandled = true;
+
+      setError("");
+      setPassword("");
+      setNewPassword("");
+      setRecoveryReady(true);
+      setStage("update-password");
+      setMessage(
+        "Recovery session verified. You can now set a new password."
+      );
+
+      clearRecoveryUrl();
+
+      return true;
+    };
 
     const {
       data: { subscription }
@@ -608,28 +639,13 @@ export default function OwnerAdminLogin({
         if (!active) return;
 
         if (event === "PASSWORD_RECOVERY") {
-          if (
-            !session?.access_token ||
-            !session?.user?.id
-          ) {
+          if (!acceptRecoverySession(session)) {
             setRecoveryReady(false);
             setStage("login");
             setError(
               "Supabase did not provide a valid recovery session. Request a fresh recovery link."
             );
-            return;
           }
-
-          setError("");
-          setPassword("");
-          setNewPassword("");
-          setRecoveryReady(true);
-          setStage("update-password");
-          setMessage(
-            "Recovery link verified by Supabase. You can now set a new password."
-          );
-
-          clearRecoveryUrl();
         }
 
         if (event === "SIGNED_OUT") {
@@ -640,11 +656,43 @@ export default function OwnerAdminLogin({
 
     async function inspectSession() {
       try {
-        if (hasRecoveryCallback()) {
+        if (recoveryCallbackAtLoad) {
           setStage("recovering");
           setMessage(
-            "Verifying the password recovery link with Supabase..."
+            "Verifying the password recovery session..."
           );
+
+          // Check whether Supabase has exchanged the callback
+          // code and established a valid recovery session.
+          for (let attempt = 0; attempt < 10; attempt++) {
+            if (!active || recoveryHandled) return;
+
+            const {
+              data,
+              error: sessionError
+            } = await supabase.auth.getSession();
+
+            if (sessionError) throw sessionError;
+
+            if (data?.session) {
+              acceptRecoverySession(data.session);
+              return;
+            }
+
+            await new Promise(resolve =>
+              window.setTimeout(resolve, 500)
+            );
+          }
+
+          if (active && !recoveryHandled) {
+            setRecoveryReady(false);
+            setStage("login");
+            setMessage("");
+            setError(
+              "Supabase could not verify this recovery link. It may have expired or already been used. Request a new recovery email."
+            );
+          }
+
           return;
         }
 
@@ -661,9 +709,11 @@ export default function OwnerAdminLogin({
         }
       } catch (err) {
         if (active) {
+          setRecoveryReady(false);
+          setStage("login");
           setError(
             err?.message ||
-            "Unable to inspect login session."
+            "Unable to verify the authentication session."
           );
         }
       }
