@@ -107,6 +107,7 @@ export default function OwnerAdminLogin({
   const [otp, setOtp] = useState("");
 
   const [factorId, setFactorId] = useState("");
+  const [pendingFactorId, setPendingFactorId] = useState("");
   const [qrCode, setQrCode] = useState("");
   const [secret, setSecret] = useState("");
 
@@ -194,19 +195,31 @@ export default function OwnerAdminLogin({
 
     if (verified) {
       setFactorId(verified.id);
+      setPendingFactorId("");
+      setQrCode("");
+      setSecret("");
       setStage("verify");
       return;
     }
 
     const pending = (factors?.totp || []).find(
-      factor => factor.status !== "verified"
+      factor => factor.status === "unverified"
     );
 
     if (pending) {
-      throw new Error(
-        "An authenticator enrollment is already pending. Do not create another factor. The existing enrollment must be resolved first."
+      setPendingFactorId(pending.id);
+      setFactorId("");
+      setQrCode("");
+      setSecret("");
+      setOtp("");
+      setStage("pending-enrollment");
+      setMessage(
+        "An incomplete authenticator enrollment was found. Its original QR code cannot be recovered."
       );
+      return;
     }
+
+    setPendingFactorId("");
 
     const {
       data,
@@ -225,7 +238,82 @@ export default function OwnerAdminLogin({
     setFactorId(data.id);
     setQrCode(data.totp.qr_code);
     setSecret(data.totp.secret || "");
+    setOtp("");
     setStage("enroll");
+    setMessage(
+      "Scan this new QR code using Google Authenticator, then enter a fresh six-digit code."
+    );
+  };
+
+  const cancelPendingEnrollment = async () => {
+    if (!pendingFactorId || loading) return;
+
+    clearMessages();
+    setLoading(true);
+
+    try {
+      const {
+        data: factors,
+        error: factorsError
+      } = await supabase.auth.mfa.listFactors();
+
+      if (factorsError) throw factorsError;
+
+      const pending = (factors?.totp || []).find(
+        factor =>
+          factor.id === pendingFactorId &&
+          factor.status === "unverified"
+      );
+
+      if (!pending) {
+        throw new Error(
+          "The incomplete factor was not found. Refresh the page and check MFA status again."
+        );
+      }
+
+      const {
+        error: unenrollError
+      } = await supabase.auth.mfa.unenroll({
+        factorId: pending.id
+      });
+
+      if (unenrollError) throw unenrollError;
+
+      const {
+        data: refreshed,
+        error: refreshError
+      } = await supabase.auth.mfa.listFactors();
+
+      if (refreshError) throw refreshError;
+
+      const stillExists = (refreshed?.totp || []).some(
+        factor => factor.id === pending.id
+      );
+
+      if (stillExists) {
+        throw new Error(
+          "Supabase has not confirmed removal. Do not start another enrollment yet."
+        );
+      }
+
+      setPendingFactorId("");
+      setFactorId("");
+      setQrCode("");
+      setSecret("");
+      setOtp("");
+
+      setMessage(
+        "Incomplete enrollment cancelled. Starting a fresh authenticator enrollment."
+      );
+
+      await startEnrollment();
+    } catch (err) {
+      setError(
+        err?.message || "Unable to cancel incomplete enrollment."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inspectMFA = async () => {
@@ -246,6 +334,7 @@ export default function OwnerAdminLogin({
     }
 
     setFactorId(verified.id);
+    setPendingFactorId("");
 
     const {
       data: assurance,
@@ -293,7 +382,6 @@ export default function OwnerAdminLogin({
     }
   };
 
-  // PASSWORD RESET REQUEST
   const handleForgotPassword = async event => {
     event.preventDefault();
     clearMessages();
@@ -340,7 +428,6 @@ export default function OwnerAdminLogin({
     }
   };
 
-  // UPDATE PASSWORD ONLY AFTER A VALID RECOVERY SESSION.
   const handlePasswordUpdate = async event => {
     event.preventDefault();
     clearMessages();
@@ -406,6 +493,7 @@ export default function OwnerAdminLogin({
       setPassword("");
       setOtp("");
       setFactorId("");
+      setPendingFactorId("");
       setQrCode("");
       setSecret("");
       setRecoveryReady(false);
@@ -526,6 +614,7 @@ export default function OwnerAdminLogin({
       setOtp("");
       setQrCode("");
       setSecret("");
+      setPendingFactorId("");
 
       await checkAdminAuthorization();
     } catch (err) {
@@ -554,6 +643,7 @@ export default function OwnerAdminLogin({
       setConfirmPassword("");
       setOtp("");
       setFactorId("");
+      setPendingFactorId("");
       setQrCode("");
       setSecret("");
       setRecoveryReady(false);
@@ -564,7 +654,6 @@ export default function OwnerAdminLogin({
     }
   };
 
-  // PASSWORD RECOVERY SESSION HANDLING
   useEffect(() => {
     let active = true;
     let recoveryHandled = false;
@@ -864,6 +953,43 @@ export default function OwnerAdminLogin({
               {loading ? "Updating..." : "Update Password"}
             </button>
           </form>
+        )}
+
+        {stage === "pending-enrollment" && (
+          <section>
+            <h3>Incomplete Authenticator Enrollment</h3>
+
+            <p>
+              An unfinished TOTP setup exists for this signed-in
+              account. Its old QR code and setup key cannot be
+              recovered here.
+            </p>
+
+            <p>
+              Continue only if you no longer have the original
+              QR code or setup key. This action cancels only the
+              unverified factor; it does not remove a verified
+              authenticator.
+            </p>
+
+            <button
+              type="button"
+              onClick={cancelPendingEnrollment}
+              disabled={loading || !pendingFactorId}
+            >
+              {loading
+                ? "Checking and cancelling..."
+                : "Cancel Incomplete Enrollment"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={loading}
+            >
+              Sign Out
+            </button>
+          </section>
         )}
 
         {stage === "enroll" && (
