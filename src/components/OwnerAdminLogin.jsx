@@ -1,11 +1,9 @@
-
 import React, { useEffect, useState } from "react";
 
 const FIRST_OWNER_SETUP_URL =
   "https://cmvqrrxdtzlozjjsxdtz.supabase.co/functions/v1/mishtika-first-owner-setup";
 
 const EMAIL_KEY = "mishtika_owner_recovery_email";
-const RECOVERY_KEY = "mishtika_owner_recovery_pending";
 
 function hasRecoveryCallback() {
   const url = new URL(window.location.href);
@@ -22,9 +20,29 @@ function hasRecoveryCallback() {
 
 function getSavedEmail() {
   try {
-    return sessionStorage.getItem(EMAIL_KEY) || "";
+    return localStorage.getItem(EMAIL_KEY) || "";
   } catch {
     return "";
+  }
+}
+
+function saveEmail(value) {
+  try {
+    localStorage.setItem(EMAIL_KEY, value);
+  } catch {
+    // Email retention is optional; authentication is not.
+  }
+}
+
+function clearRecoveryUrl() {
+  try {
+    window.history.replaceState(
+      window.history.state,
+      document.title,
+      `${window.location.origin}/owner-admin`
+    );
+  } catch {
+    // Do not interrupt a verified recovery session.
   }
 }
 
@@ -72,14 +90,20 @@ export default function OwnerAdminLogin({
   authorizeAdmin,
   onAdminReady
 }) {
-  const [stage, setStage] = useState("login");
+  const [stage, setStage] = useState(
+    hasRecoveryCallback() ? "recovering" : "login"
+  );
+
   const [email, setEmail] = useState(getSavedEmail);
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [otp, setOtp] = useState("");
+
   const [factorId, setFactorId] = useState("");
   const [qrCode, setQrCode] = useState("");
   const [secret, setSecret] = useState("");
+
+  const [recoveryReady, setRecoveryReady] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -96,9 +120,10 @@ export default function OwnerAdminLogin({
         {
           body: {
             device_id: createDeviceId(),
-            device_label:
-              (navigator.userAgent ||
-                "MISHTIKA Owner Admin Browser").slice(0, 120),
+            device_label: (
+              navigator.userAgent ||
+              "MISHTIKA Owner Admin Browser"
+            ).slice(0, 120),
             trust_device: true
           }
         }
@@ -127,9 +152,11 @@ export default function OwnerAdminLogin({
   };
 
   const checkAdminAuthorization = async () => {
-    const { data: assurance, error: assuranceError } =
-      await supabase.auth.mfa
-        .getAuthenticatorAssuranceLevel();
+    const {
+      data: assurance,
+      error: assuranceError
+    } = await supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel();
 
     if (assuranceError) throw assuranceError;
 
@@ -157,8 +184,10 @@ export default function OwnerAdminLogin({
   };
 
   const startEnrollment = async () => {
-    const { data: factors, error: factorsError } =
-      await supabase.auth.mfa.listFactors();
+    const {
+      data: factors,
+      error: factorsError
+    } = await supabase.auth.mfa.listFactors();
 
     if (factorsError) throw factorsError;
 
@@ -177,19 +206,18 @@ export default function OwnerAdminLogin({
     );
 
     if (pending) {
-      const { error: unenrollError } =
-        await supabase.auth.mfa.unenroll({
-          factorId: pending.id
-        });
-
-      if (unenrollError) throw unenrollError;
+      throw new Error(
+        "An authenticator enrollment is already pending. Do not create another factor. The existing enrollment must be resolved first."
+      );
     }
 
-    const { data, error: enrollError } =
-      await supabase.auth.mfa.enroll({
-        factorType: "totp",
-        friendlyName: "MISHTIKA Owner Admin"
-      });
+    const {
+      data,
+      error: enrollError
+    } = await supabase.auth.mfa.enroll({
+      factorType: "totp",
+      friendlyName: "MISHTIKA Owner Admin"
+    });
 
     if (enrollError) throw enrollError;
 
@@ -206,8 +234,10 @@ export default function OwnerAdminLogin({
   };
 
   const inspectMFA = async () => {
-    const { data, error: factorsError } =
-      await supabase.auth.mfa.listFactors();
+    const {
+      data,
+      error: factorsError
+    } = await supabase.auth.mfa.listFactors();
 
     if (factorsError) throw factorsError;
 
@@ -222,9 +252,11 @@ export default function OwnerAdminLogin({
 
     setFactorId(verified.id);
 
-    const { data: assurance, error: assuranceError } =
-      await supabase.auth.mfa
-        .getAuthenticatorAssuranceLevel();
+    const {
+      data: assurance,
+      error: assuranceError
+    } = await supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel();
 
     if (assuranceError) throw assuranceError;
 
@@ -241,13 +273,26 @@ export default function OwnerAdminLogin({
     setLoading(true);
 
     try {
-      const { error: loginError } =
-        await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password
-        });
+      const cleanEmail = email.trim().toLowerCase();
+
+      if (!cleanEmail || !password) {
+        throw new Error(
+          "Enter your authorized email and password."
+        );
+      }
+
+      const {
+        error: loginError
+      } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password
+      });
 
       if (loginError) throw loginError;
+
+      saveEmail(cleanEmail);
+      setEmail(cleanEmail);
+      setPassword("");
 
       await inspectMFA();
     } catch (err) {
@@ -257,6 +302,7 @@ export default function OwnerAdminLogin({
     }
   };
 
+  // PASSWORD RESET REQUEST
   const handleForgotPassword = async event => {
     event.preventDefault();
     clearMessages();
@@ -267,39 +313,37 @@ export default function OwnerAdminLogin({
     try {
       if (!cleanEmail) {
         throw new Error(
-          "Enter your email address first."
+          "Enter your authorized email address first."
         );
       }
 
-      try {
-        sessionStorage.setItem(EMAIL_KEY, cleanEmail);
-        sessionStorage.setItem(RECOVERY_KEY, "1");
-      } catch {
+      if (!supabase) {
         throw new Error(
-          "Browser session storage is unavailable."
+          "Supabase client is not configured."
         );
       }
 
-      const redirectTo =
-        `${window.location.origin}/owner-admin`;
+      saveEmail(cleanEmail);
+      setEmail(cleanEmail);
 
-      const { error: resetError } =
-        await supabase.auth.resetPasswordForEmail(
-          cleanEmail,
-          { redirectTo }
-        );
+      const redirectTo = new URL(
+        "/owner-admin",
+        window.location.origin
+      ).toString();
 
-      if (resetError) {
-        try {
-          sessionStorage.removeItem(RECOVERY_KEY);
-        } catch {}
-        throw resetError;
-      }
+      const {
+        error: resetError
+      } = await supabase.auth.resetPasswordForEmail(
+        cleanEmail,
+        { redirectTo }
+      );
+
+      if (resetError) throw resetError;
 
       setPassword("");
 
       setMessage(
-        "Password recovery email requested. Open the recovery link in this same browser. Your email address will be retained."
+        "Password recovery request submitted. Open the newest recovery email in the same browser where this MISHTIKA staging site is available. Do not use an older recovery link."
       );
     } catch (err) {
       setError(
@@ -311,64 +355,64 @@ export default function OwnerAdminLogin({
     }
   };
 
+  // SAVE NEW PASSWORD ONLY AFTER SUPABASE CONFIRMS
+  // THE PASSWORD_RECOVERY EVENT.
   const handlePasswordUpdate = async event => {
     event.preventDefault();
     clearMessages();
     setLoading(true);
 
     try {
+      if (!recoveryReady) {
+        throw new Error(
+          "Recovery link has not been verified by Supabase. Do not update the password."
+        );
+      }
+
       if (newPassword.length < 12) {
         throw new Error(
-          "Password must contain at least 12 characters."
+          "New password must contain at least 12 characters."
         );
       }
 
-      const recoveryPending =
-        sessionStorage.getItem(RECOVERY_KEY) === "1";
-
-      if (!recoveryPending) {
-        throw new Error(
-          "Recovery session was not confirmed. Request a new recovery link."
-        );
-      }
-
-      const { data: sessionData, error: sessionError } =
-        await supabase.auth.getSession();
+      const {
+        data: sessionData,
+        error: sessionError
+      } = await supabase.auth.getSession();
 
       if (sessionError) throw sessionError;
 
-      if (!sessionData?.session) {
+      const session = sessionData?.session;
+
+      if (!session?.access_token || !session?.user?.id) {
         throw new Error(
-          "Recovery session is missing. Open the recovery link again in the same browser."
+          "Verified recovery session is missing. Open the newest recovery link again."
         );
       }
 
-      const { data: userData, error: userError } =
-        await supabase.auth.getUser();
+      const {
+        data: userData,
+        error: userError
+      } = await supabase.auth.getUser();
 
       if (userError) throw userError;
 
-      if (!userData?.user) {
+      if (
+        !userData?.user?.id ||
+        userData.user.id !== session.user.id
+      ) {
         throw new Error(
-          "Recovery account could not be verified."
+          "Recovery account does not match the active session."
         );
       }
 
-      const { error: updateError } =
-        await supabase.auth.updateUser({
-          password: newPassword
-        });
+      const {
+        error: updateError
+      } = await supabase.auth.updateUser({
+        password: newPassword
+      });
 
       if (updateError) throw updateError;
-
-      const { error: signOutError } =
-        await supabase.auth.signOut();
-
-      if (signOutError) throw signOutError;
-
-      try {
-        sessionStorage.removeItem(RECOVERY_KEY);
-      } catch {}
 
       setNewPassword("");
       setPassword("");
@@ -376,11 +420,25 @@ export default function OwnerAdminLogin({
       setFactorId("");
       setQrCode("");
       setSecret("");
+      setRecoveryReady(false);
+
+      clearRecoveryUrl();
+
+      const {
+        error: signOutError
+      } = await supabase.auth.signOut();
+
       setStage("login");
 
-      setMessage(
-        "Password updated successfully. Sign in with your new password."
-      );
+      if (signOutError) {
+        setMessage(
+          "Password was updated. Please close this tab and sign in again with the new password."
+        );
+      } else {
+        setMessage(
+          "Password updated successfully. Sign in with your new password."
+        );
+      }
     } catch (err) {
       setError(
         err?.message ||
@@ -403,10 +461,12 @@ export default function OwnerAdminLogin({
         );
       }
 
-      const { data: challenge, error: challengeError } =
-        await supabase.auth.mfa.challenge({
-          factorId
-        });
+      const {
+        data: challenge,
+        error: challengeError
+      } = await supabase.auth.mfa.challenge({
+        factorId
+      });
 
       if (challengeError) throw challengeError;
 
@@ -416,12 +476,13 @@ export default function OwnerAdminLogin({
         );
       }
 
-      const { error: verifyError } =
-        await supabase.auth.mfa.verify({
-          factorId,
-          challengeId: challenge.id,
-          code: otp
-        });
+      const {
+        error: verifyError
+      } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code: otp
+      });
 
       if (verifyError) throw verifyError;
 
@@ -438,84 +499,96 @@ export default function OwnerAdminLogin({
     }
   };
 
-  const handleEnrollmentVerification =
-    async event => {
-      event.preventDefault();
-      clearMessages();
-      setLoading(true);
+  const handleEnrollmentVerification = async event => {
+    event.preventDefault();
+    clearMessages();
+    setLoading(true);
 
-      try {
-        if (!/^\d{6}$/.test(otp)) {
-          throw new Error(
-            "Enter the 6-digit authenticator code."
-          );
-        }
-
-        const { data: challenge, error: challengeError } =
-          await supabase.auth.mfa.challenge({
-            factorId
-          });
-
-        if (challengeError) throw challengeError;
-
-        const { error: verifyError } =
-          await supabase.auth.mfa.verify({
-            factorId,
-            challengeId: challenge.id,
-            code: otp
-          });
-
-        if (verifyError) throw verifyError;
-
-        const { data: factors, error: factorsError } =
-          await supabase.auth.mfa.listFactors();
-
-        if (factorsError) throw factorsError;
-
-        const verified = (factors?.totp || []).some(
-          factor =>
-            factor.id === factorId &&
-            factor.status === "verified"
+    try {
+      if (!/^\d{6}$/.test(otp)) {
+        throw new Error(
+          "Enter the 6-digit authenticator code."
         );
-
-        if (!verified) {
-          throw new Error(
-            "Authenticator enrollment could not be confirmed."
-          );
-        }
-
-        setOtp("");
-        setQrCode("");
-        setSecret("");
-
-        await checkAdminAuthorization();
-      } catch (err) {
-        setError(
-          err?.message ||
-          "Authenticator enrollment verification failed."
-        );
-      } finally {
-        setLoading(false);
       }
-    };
+
+      const {
+        data: challenge,
+        error: challengeError
+      } = await supabase.auth.mfa.challenge({
+        factorId
+      });
+
+      if (challengeError) throw challengeError;
+
+      if (!challenge?.id) {
+        throw new Error(
+          "Unable to create authenticator challenge."
+        );
+      }
+
+      const {
+        error: verifyError
+      } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code: otp
+      });
+
+      if (verifyError) throw verifyError;
+
+      const {
+        data: factors,
+        error: factorsError
+      } = await supabase.auth.mfa.listFactors();
+
+      if (factorsError) throw factorsError;
+
+      const verified = (factors?.totp || []).some(
+        factor =>
+          factor.id === factorId &&
+          factor.status === "verified"
+      );
+
+      if (!verified) {
+        throw new Error(
+          "Authenticator enrollment could not be confirmed."
+        );
+      }
+
+      setOtp("");
+      setQrCode("");
+      setSecret("");
+
+      await checkAdminAuthorization();
+    } catch (err) {
+      setError(
+        err?.message ||
+        "Authenticator enrollment verification failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSignOut = async () => {
     clearMessages();
     setLoading(true);
 
     try {
-      const { error: signOutError } =
-        await supabase.auth.signOut();
+      const {
+        error: signOutError
+      } = await supabase.auth.signOut();
 
       if (signOutError) throw signOutError;
 
       setStage("login");
       setPassword("");
+      setNewPassword("");
       setOtp("");
       setFactorId("");
       setQrCode("");
       setSecret("");
-      setNewPassword("");
+      setRecoveryReady(false);
     } catch (err) {
       setError(
         err?.message || "Unable to sign out."
@@ -531,45 +604,57 @@ export default function OwnerAdminLogin({
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange(
-      (event) => {
+      (event, session) => {
         if (!active) return;
 
         if (event === "PASSWORD_RECOVERY") {
+          if (
+            !session?.access_token ||
+            !session?.user?.id
+          ) {
+            setRecoveryReady(false);
+            setStage("login");
+            setError(
+              "Supabase did not provide a valid recovery session. Request a fresh recovery link."
+            );
+            return;
+          }
+
           setError("");
-          setMessage(
-            "Recovery link verified. Set your new password."
-          );
+          setPassword("");
+          setNewPassword("");
+          setRecoveryReady(true);
           setStage("update-password");
+          setMessage(
+            "Recovery link verified by Supabase. You can now set a new password."
+          );
+
+          clearRecoveryUrl();
+        }
+
+        if (event === "SIGNED_OUT") {
+          setRecoveryReady(false);
         }
       }
     );
 
     async function inspectSession() {
       try {
-        const callback = hasRecoveryCallback();
-
-        const pending =
-          sessionStorage.getItem(RECOVERY_KEY) === "1";
-
-        const { data, error: sessionError } =
-          await supabase.auth.getSession();
-
-        if (sessionError) throw sessionError;
-        if (!active) return;
-
-        if (callback || pending) {
-          if (!data?.session) {
-            throw new Error(
-              "Recovery session could not be verified. Do not update the password. Open the recovery link again or request a fresh link."
-            );
-          }
-
-          setStage("update-password");
+        if (hasRecoveryCallback()) {
+          setStage("recovering");
           setMessage(
-            "Recovery session detected. Set your new password."
+            "Verifying the password recovery link with Supabase..."
           );
           return;
         }
+
+        const {
+          data,
+          error: sessionError
+        } = await supabase.auth.getSession();
+
+        if (sessionError) throw sessionError;
+        if (!active) return;
 
         if (data?.session) {
           await inspectMFA();
@@ -624,6 +709,16 @@ export default function OwnerAdminLogin({
           </p>
         )}
 
+        {stage === "recovering" && (
+          <section aria-live="polite">
+            <h3>Verifying Recovery Link</h3>
+            <p>
+              Please wait while Supabase verifies your
+              password recovery session.
+            </p>
+          </section>
+        )}
+
         {stage === "login" && (
           <form onSubmit={handleLogin}>
             <label htmlFor="owner-email">
@@ -635,9 +730,12 @@ export default function OwnerAdminLogin({
               type="email"
               autoComplete="username"
               value={email}
-              onChange={event =>
-                setEmail(event.target.value)
-              }
+              onChange={event => {
+                setEmail(event.target.value);
+                saveEmail(
+                  event.target.value.trim().toLowerCase()
+                );
+              }}
               required
             />
 
@@ -693,11 +791,22 @@ export default function OwnerAdminLogin({
               required
             />
 
+            <p>
+              Use at least 12 characters. Do not reuse
+              an old password.
+            </p>
+
             <button
               type="submit"
-              disabled={loading || newPassword.length < 12}
+              disabled={
+                loading ||
+                !recoveryReady ||
+                newPassword.length < 12
+              }
             >
-              {loading ? "Updating..." : "Update Password"}
+              {loading
+                ? "Updating..."
+                : "Update Password"}
             </button>
           </form>
         )}
@@ -759,7 +868,8 @@ export default function OwnerAdminLogin({
             <h3>Two-Factor Verification</h3>
 
             <p>
-              Enter the six-digit code from your authenticator app.
+              Enter the six-digit code from your
+              authenticator app.
             </p>
 
             <label htmlFor="owner-otp">
