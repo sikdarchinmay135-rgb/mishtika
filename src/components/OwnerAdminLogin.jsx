@@ -89,6 +89,12 @@ function createDeviceId() {
   return id;
 }
 
+function displayValue(value) {
+  return value === undefined || value === null || value === ""
+    ? "Not available"
+    : String(value);
+}
+
 export default function OwnerAdminLogin({
   supabase,
   authorizeAdmin,
@@ -116,9 +122,91 @@ export default function OwnerAdminLogin({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Safe, read-only MFA diagnostic state.
+  const [diagnostics, setDiagnostics] = useState({
+    factors: [],
+    currentLevel: "",
+    nextLevel: "",
+    checkedAt: "",
+    error: ""
+  });
+
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+
   const clearMessages = () => {
     setMessage("");
     setError("");
+  };
+
+  // Reads only safe factor metadata and AAL values.
+  // Never reads or displays TOTP secrets, QR codes, OTPs or tokens.
+  const refreshDiagnostics = async () => {
+    setDiagnosticsLoading(true);
+
+    try {
+      const {
+        data: sessionData,
+        error: sessionError
+      } = await supabase.auth.getSession();
+
+      if (sessionError) throw sessionError;
+
+      if (!sessionData?.session) {
+        throw new Error("Sign in first to inspect MFA diagnostics.");
+      }
+
+      const [
+        {
+          data: factorsData,
+          error: factorsError
+        },
+        {
+          data: assurance,
+          error: assuranceError
+        }
+      ] = await Promise.all([
+        supabase.auth.mfa.listFactors(),
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      ]);
+
+      if (factorsError) throw factorsError;
+      if (assuranceError) throw assuranceError;
+
+      const safeFactors = (factorsData?.totp || []).map(factor => ({
+        id: factor.id || "",
+        friendlyName:
+          factor.friendly_name ||
+          factor.friendlyName ||
+          "Unnamed authenticator",
+        status: factor.status || "unknown",
+        createdAt: factor.created_at || "",
+        updatedAt: factor.updated_at || ""
+      }));
+
+      const snapshot = {
+        factors: safeFactors,
+        currentLevel: assurance?.currentLevel || "unknown",
+        nextLevel: assurance?.nextLevel || "unknown",
+        checkedAt: new Date().toISOString(),
+        error: ""
+      };
+
+      setDiagnostics(snapshot);
+
+      return {
+        factorsData,
+        assurance
+      };
+    } catch (err) {
+      setDiagnostics(previous => ({
+        ...previous,
+        error: err?.message || "Unable to load MFA diagnostics."
+      }));
+
+      throw err;
+    } finally {
+      setDiagnosticsLoading(false);
+    }
   };
 
   const checkDeviceAuthorization = async () => {
@@ -317,12 +405,9 @@ export default function OwnerAdminLogin({
   };
 
   const inspectMFA = async () => {
-    const {
-      data,
-      error: factorsError
-    } = await supabase.auth.mfa.listFactors();
-
-    if (factorsError) throw factorsError;
+    const snapshot = await refreshDiagnostics();
+    const data = snapshot.factorsData;
+    const assurance = snapshot.assurance;
 
     const verified = (data?.totp || []).find(
       factor => factor.status === "verified"
@@ -335,13 +420,6 @@ export default function OwnerAdminLogin({
 
     setFactorId(verified.id);
     setPendingFactorId("");
-
-    const {
-      data: assurance,
-      error: assuranceError
-    } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-    if (assuranceError) throw assuranceError;
 
     if (assurance?.currentLevel === "aal2") {
       await checkAdminAuthorization();
@@ -552,6 +630,7 @@ export default function OwnerAdminLogin({
       if (verifyError) throw verifyError;
 
       setOtp("");
+      await refreshDiagnostics();
       await checkAdminAuthorization();
     } catch (err) {
       setError(
@@ -616,6 +695,7 @@ export default function OwnerAdminLogin({
       setSecret("");
       setPendingFactorId("");
 
+      await refreshDiagnostics();
       await checkAdminAuthorization();
     } catch (err) {
       setError(
@@ -647,6 +727,14 @@ export default function OwnerAdminLogin({
       setQrCode("");
       setSecret("");
       setRecoveryReady(false);
+
+      setDiagnostics({
+        factors: [],
+        currentLevel: "",
+        nextLevel: "",
+        checkedAt: "",
+        error: ""
+      });
     } catch (err) {
       setError(err?.message || "Unable to sign out.");
     } finally {
@@ -1075,6 +1163,112 @@ export default function OwnerAdminLogin({
             </button>
           </form>
         )}
+
+        {/* Read-only MFA diagnostics */}
+        <section
+          className="owner-admin-login__diagnostics"
+          aria-labelledby="mfa-diagnostics-title"
+          style={{
+            marginTop: "24px",
+            padding: "16px",
+            border: "1px solid #D4AF37",
+            borderRadius: "10px",
+            overflowWrap: "anywhere"
+          }}
+        >
+          <h3 id="mfa-diagnostics-title">
+            MFA Diagnostic Information
+          </h3>
+
+          <p>
+            Read-only information from the current
+            authenticated session.
+          </p>
+
+          <button
+            type="button"
+            onClick={refreshDiagnostics}
+            disabled={diagnosticsLoading || loading}
+          >
+            {diagnosticsLoading
+              ? "Reading diagnostics..."
+              : "Refresh MFA Diagnostics"}
+          </button>
+
+          {diagnostics.error && (
+            <p role="alert" className="owner-admin-login__error">
+              {diagnostics.error}
+            </p>
+          )}
+
+          <div>
+            <p>
+              <strong>Current AAL:</strong>{" "}
+              {displayValue(diagnostics.currentLevel)}
+            </p>
+
+            <p>
+              <strong>Next AAL:</strong>{" "}
+              {displayValue(diagnostics.nextLevel)}
+            </p>
+
+            <p>
+              <strong>Last checked:</strong>{" "}
+              {diagnostics.checkedAt
+                ? new Date(diagnostics.checkedAt).toLocaleString()
+                : "Not checked"}
+            </p>
+          </div>
+
+          <h4>Registered TOTP Factors</h4>
+
+          {diagnostics.factors.length === 0 ? (
+            <p>No factor information loaded.</p>
+          ) : (
+            diagnostics.factors.map((factor, index) => (
+              <article
+                key={factor.id || index}
+                style={{
+                  marginTop: "12px",
+                  padding: "12px",
+                  border: "1px solid #777",
+                  borderRadius: "8px"
+                }}
+              >
+                <p>
+                  <strong>Factor ID:</strong>{" "}
+                  {displayValue(factor.id)}
+                </p>
+
+                <p>
+                  <strong>Friendly Name:</strong>{" "}
+                  {displayValue(factor.friendlyName)}
+                </p>
+
+                <p>
+                  <strong>Status:</strong>{" "}
+                  {displayValue(factor.status)}
+                </p>
+
+                <p>
+                  <strong>Created:</strong>{" "}
+                  {displayValue(factor.createdAt)}
+                </p>
+
+                <p>
+                  <strong>Updated:</strong>{" "}
+                  {displayValue(factor.updatedAt)}
+                </p>
+              </article>
+            ))
+          )}
+
+          <p>
+            This panel does not show authenticator secrets,
+            QR codes, OTP codes, access tokens or session tokens.
+            It does not enroll, remove or modify any MFA factor.
+          </p>
+        </section>
 
         <button
           type="button"
