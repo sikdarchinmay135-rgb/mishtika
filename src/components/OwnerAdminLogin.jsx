@@ -52,16 +52,40 @@ function clearRecoveryUrl() {
   }
 }
 
+/*
+ * Persistent browser device ID.
+ * If Safari cannot read or save the ID, stop the authorization
+ * request instead of silently generating a temporary ID.
+ */
 function createDeviceId() {
   const key = "mishtika_admin_device_id";
+  let storage;
 
   try {
-    const saved = localStorage.getItem(key);
-    if (saved) return saved;
-  } catch {}
+    storage = window.localStorage;
+    const saved = storage.getItem(key);
+
+    if (saved) {
+      const uuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+      if (!uuid.test(saved)) {
+        throw new Error(
+          "Saved device ID is invalid. Owner verification is required."
+        );
+      }
+
+      return saved;
+    }
+  } catch (error) {
+    throw new Error(
+      error?.message ||
+      "Safari could not read the saved device ID. Enable website storage and retry."
+    );
+  }
 
   if (!globalThis.crypto?.getRandomValues) {
-    throw new Error("Secure device identification unavailable.");
+    throw new Error("Secure device identification is unavailable.");
   }
 
   const bytes = new Uint8Array(16);
@@ -83,8 +107,16 @@ function createDeviceId() {
   ].join("-");
 
   try {
-    localStorage.setItem(key, id);
-  } catch {}
+    storage.setItem(key, id);
+
+    if (storage.getItem(key) !== id) {
+      throw new Error("Device ID persistence could not be confirmed.");
+    }
+  } catch {
+    throw new Error(
+      "Safari could not save this device ID. No device approval request was sent. Check website storage settings and retry."
+    );
+  }
 
   return id;
 }
