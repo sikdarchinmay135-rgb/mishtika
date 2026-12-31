@@ -426,7 +426,7 @@ function CustomerMarketplace() {
 }
 
 export default function App() {
-  const [path] = useState(() => {
+  const [path, setPath] = useState(() => {
     const url = new URL(window.location.href);
 
     const hashParams = new URLSearchParams(
@@ -456,6 +456,21 @@ export default function App() {
 
     return currentPath;
   });
+
+  useEffect(() => {
+    const updatePathFromUrl = () => {
+      const currentPath =
+        window.location.pathname.replace(/\/+$/, "") || "/";
+
+      setPath(currentPath);
+    };
+
+    window.addEventListener("popstate", updatePathFromUrl);
+
+    return () => {
+      window.removeEventListener("popstate", updatePathFromUrl);
+    };
+  }, []);
 
   const isAdminRoute =
     path === "/owner-admin" ||
