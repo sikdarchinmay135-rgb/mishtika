@@ -1,6 +1,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase.js";
+import ArtistsDealersAdmin from "./ArtistsDealersAdmin.jsx";
 
 const sections = [
   { id: "dashboard", label: "Dashboard", icon: "⌂" },
@@ -88,9 +89,7 @@ function ReviewQueue() {
     } catch (err) {
       setArtistReviews([]);
       setProductReviews([]);
-      setError(
-        err?.message || "Review queue could not be loaded."
-      );
+      setError(err?.message || "Review queue could not be loaded.");
     } finally {
       setLoading(false);
     }
@@ -143,14 +142,18 @@ function ReviewQueue() {
       </div>
 
       <h4 style={{ color: "#fff", margin: "12px 0 5px" }}>
-        {review.title || review.service_name_snapshot ||
-          review.product_name_snapshot || "Customer review"}
+        {review.title ||
+          review.service_name_snapshot ||
+          review.product_name_snapshot ||
+          "Customer review"}
       </h4>
 
       <div style={{ color: "#D4AF37", fontSize: "15px" }}>
         {"★".repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}
         <span style={{ color: "#777" }}>
-          {"☆".repeat(5 - Math.max(0, Math.min(5, Number(review.rating) || 0)))}
+          {"☆".repeat(
+            5 - Math.max(0, Math.min(5, Number(review.rating) || 0))
+          )}
         </span>
       </div>
 
@@ -165,8 +168,13 @@ function ReviewQueue() {
         {type === "product" && (
           <div>Product: {review.product_name_snapshot || "Not available"}</div>
         )}
-        <div>Verified: {review.verified_booking === true ||
-          review.verified_purchase === true ? "Yes" : "Not confirmed"}</div>
+        <div>
+          Verified:{" "}
+          {review.verified_booking === true ||
+          review.verified_purchase === true
+            ? "Yes"
+            : "Not confirmed"}
+        </div>
         <div>Review ID: {review.id}</div>
         {review.created_at && (
           <div>
@@ -253,9 +261,7 @@ function ReviewQueue() {
         </div>
       )}
 
-      {!error && loading && (
-        <p style={muted}>Loading review queue...</p>
-      )}
+      {!error && loading && <p style={muted}>Loading review queue...</p>}
 
       {!loading && !error && loaded && (
         <>
@@ -274,9 +280,7 @@ function ReviewQueue() {
           </h3>
 
           {artistReviews.length ? (
-            artistReviews.map((review) =>
-              renderReview(review, "artist")
-            )
+            artistReviews.map((review) => renderReview(review, "artist"))
           ) : (
             <p style={muted}>No reviews in this status.</p>
           )}
@@ -286,9 +290,7 @@ function ReviewQueue() {
           </h3>
 
           {productReviews.length ? (
-            productReviews.map((review) =>
-              renderReview(review, "product")
-            )
+            productReviews.map((review) => renderReview(review, "product"))
           ) : (
             <p style={muted}>No reviews in this status.</p>
           )}
@@ -523,6 +525,8 @@ export default function OwnerAdminDashboard({ onSignOut }) {
                     <span style={styles.status}>
                       {section.id === "reviews"
                         ? "Review Queue"
+                        : section.id === "artists"
+                        ? "Artists & Dealers"
                         : "Not Connected"}
                     </span>
                   </button>
@@ -552,6 +556,8 @@ export default function OwnerAdminDashboard({ onSignOut }) {
             </>
           ) : activeSection === "reviews" ? (
             <ReviewQueue />
+          ) : activeSection === "artists" ? (
+            <ArtistsDealersAdmin />
           ) : (
             <>
               <h2 style={styles.heading}>{activeModule.title}</h2>
