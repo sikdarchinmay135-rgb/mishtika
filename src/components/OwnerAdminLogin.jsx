@@ -4,6 +4,7 @@ import { INITIAL_PASSWORD_RECOVERY } from "../lib/supabase.js";
 
 const FIRST_OWNER_SETUP_URL = "/first-owner-setup";
 const EMAIL_KEY = "mishtika_owner_recovery_email";
+const DEVICE_ID_KEY = "mishtika_admin_device_id";
 const RECOVERY_TIMEOUT_MS = 12000;
 const RECOVERY_POLL_INTERVAL_MS = 400;
 
@@ -58,12 +59,11 @@ function clearRecoveryUrl() {
  * request instead of silently generating a temporary ID.
  */
 function createDeviceId() {
-  const key = "mishtika_admin_device_id";
   let storage;
 
   try {
     storage = window.localStorage;
-    const saved = storage.getItem(key);
+    const saved = storage.getItem(DEVICE_ID_KEY);
 
     if (saved) {
       const uuid =
@@ -107,9 +107,9 @@ function createDeviceId() {
   ].join("-");
 
   try {
-    storage.setItem(key, id);
+    storage.setItem(DEVICE_ID_KEY, id);
 
-    if (storage.getItem(key) !== id) {
+    if (storage.getItem(DEVICE_ID_KEY) !== id) {
       throw new Error("Device ID persistence could not be confirmed.");
     }
   } catch {
@@ -119,6 +119,41 @@ function createDeviceId() {
   }
 
   return id;
+}
+
+/*
+ * READ-ONLY diagnostic.
+ * This function NEVER creates or saves a device ID.
+ * It only reads the value already stored in this website origin.
+ */
+function readSavedDeviceIdDiagnostic() {
+  try {
+    const value =
+      window.localStorage.getItem(DEVICE_ID_KEY) || "";
+
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    return {
+      available: Boolean(value),
+      valid: value ? uuid.test(value) : false,
+      value: value || "",
+      origin: window.location.origin,
+      error: ""
+    };
+  } catch {
+    return {
+      available: false,
+      valid: false,
+      value: "",
+      origin:
+        typeof window !== "undefined"
+          ? window.location.origin
+          : "Not available",
+      error:
+        "Safari could not read Local Storage for this website origin."
+    };
+  }
 }
 
 function displayValue(value) {
@@ -164,6 +199,11 @@ export default function OwnerAdminLogin({
   });
 
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+
+  // Read-only browser-local Device ID diagnostic.
+  const [deviceIdDiagnostic, setDeviceIdDiagnostic] = useState(
+    readSavedDeviceIdDiagnostic
+  );
 
   const clearMessages = () => {
     setMessage("");
@@ -942,6 +982,10 @@ export default function OwnerAdminLogin({
     window.location.assign(FIRST_OWNER_SETUP_URL);
   };
 
+  const refreshDeviceIdDiagnostic = () => {
+    setDeviceIdDiagnostic(readSavedDeviceIdDiagnostic());
+  };
+
   return (
     <main className="owner-admin-login">
       <section className="owner-admin-login__panel">
@@ -1195,6 +1239,71 @@ export default function OwnerAdminLogin({
             </button>
           </form>
         )}
+
+        {/* Read-only browser Device ID diagnostic */}
+        <section
+          className="owner-admin-login__diagnostics"
+          aria-labelledby="device-id-diagnostics-title"
+          style={{
+            marginTop: "24px",
+            padding: "16px",
+            border: "1px solid #D4AF37",
+            borderRadius: "10px",
+            overflowWrap: "anywhere"
+          }}
+        >
+          <h3 id="device-id-diagnostics-title">
+            Read-only Device ID Diagnostic
+          </h3>
+
+          <p>
+            This reads only the saved device ID for this exact
+            website address. It does not create, save, approve,
+            or submit a device.
+          </p>
+
+          <p>
+            <strong>Current website origin:</strong>{" "}
+            {deviceIdDiagnostic.origin}
+          </p>
+
+          <button
+            type="button"
+            onClick={refreshDeviceIdDiagnostic}
+            disabled={loading}
+          >
+            Refresh Device ID
+          </button>
+
+          <p>
+            <strong>Saved ID available:</strong>{" "}
+            {deviceIdDiagnostic.available ? "Yes" : "No"}
+          </p>
+
+          <p>
+            <strong>ID format valid:</strong>{" "}
+            {deviceIdDiagnostic.available
+              ? deviceIdDiagnostic.valid ? "Yes" : "No"
+              : "Not applicable"}
+          </p>
+
+          <p>
+            <strong>Saved Device ID:</strong>{" "}
+            {deviceIdDiagnostic.value ||
+              "Not found on this website origin"}
+          </p>
+
+          {deviceIdDiagnostic.error && (
+            <p role="alert" className="owner-admin-login__error">
+              {deviceIdDiagnostic.error}
+            </p>
+          )}
+
+          <p>
+            Compare this value with the existing trusted ID only.
+            Do not share it publicly or use it to approve another device.
+          </p>
+        </section>
 
         {/* Read-only MFA diagnostics */}
         <section
