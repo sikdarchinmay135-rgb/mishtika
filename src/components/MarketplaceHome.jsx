@@ -135,8 +135,28 @@ export default function MarketplaceHome({
     (service) => service.id === selectedServiceId
   );
 
+  // MISHTIKA internal navigation: add each in-page destination to browser history.
   const scrollTo = (id) => {
-    document.getElementById(id)?.scrollIntoView({
+    const target = document.getElementById(id);
+    if (!target) return;
+
+    const nextHash = `#${id}`;
+    const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(
+        {
+          ...(window.history.state || {}),
+          mishtikaInternalNavigation: true,
+        },
+        "",
+        nextUrl
+      );
+
+      window.dispatchEvent(new Event("mishtika:navigate"));
+    }
+
+    target.scrollIntoView({
       behavior: "smooth",
       block: "start",
     });
