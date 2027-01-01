@@ -107,7 +107,6 @@ export default function SiteNavigation() {
 
       let entries = [...previous.entries];
       let index = previous.index;
-      let forwardAllowed = false;
 
       if (eventType === "mishtika:navigate") {
         if (entries[index] !== currentKey) {
@@ -123,12 +122,9 @@ export default function SiteNavigation() {
           index += 1;
         } else if (entries[index - 1] === currentKey) {
           index -= 1;
-          forwardAllowed = true;
         } else if (entries[index] !== currentKey) {
           entries = [currentKey];
           index = 0;
-        } else {
-          forwardAllowed = previous.forwardAllowed;
         }
       } else if (eventType === "pageshow") {
         if (entries[index] !== currentKey) {
@@ -136,6 +132,10 @@ export default function SiteNavigation() {
           index = 0;
         }
       }
+
+      // Forward remains available whenever a newer internal
+      // history entry exists, including after multiple Back steps.
+      const forwardAllowed = index < entries.length - 1;
 
       saveNavigation(entries, index);
 
@@ -187,7 +187,7 @@ export default function SiteNavigation() {
       entries,
       index,
       ready: true,
-      forwardAllowed: false,
+      forwardAllowed: index < entries.length - 1,
     });
 
     const handlePopState = () =>
