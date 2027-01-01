@@ -1,16 +1,31 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 
-const STORAGE_KEY = "mishtika-site-navigation-v2";
+const STORAGE_KEY = "mishtika-site-navigation-v3";
+const ENTRY_MARKER = "mishtikaInternalNavigation";
 
 function getCurrentPageKey() {
-  const safeHash = /^#[a-zA-Z][a-zA-Z0-9_-]*$/.test(
+  const path =
+    window.location.pathname.replace(/\/+$/, "") || "/";
+
+  const hash = /^#[a-zA-Z][a-zA-Z0-9_-]*$/.test(
     window.location.hash
   )
     ? window.location.hash
     : "";
 
-  return `${window.location.pathname}${safeHash}`;
+  return `${path}${hash}`;
+}
+
+function isNavigationAllowed() {
+  const path =
+    window.location.pathname.replace(/\/+$/, "") || "/";
+
+  return (
+    path !== "/owner-admin" &&
+    path !== "/admin" &&
+    path !== "/first-owner-setup"
+  );
 }
 
 function readNavigation() {
@@ -22,12 +37,15 @@ function readNavigation() {
     if (
       saved &&
       Array.isArray(saved.entries) &&
-      Number.isInteger(saved.index)
+      Number.isInteger(saved.index) &&
+      saved.entries.every(
+        (entry) => typeof entry === "string"
+      )
     ) {
       return saved;
     }
   } catch {
-    // Start a fresh navigation history if saved data is invalid.
+    // Ignore invalid saved navigation data.
   }
 
   return null;
@@ -40,8 +58,25 @@ function saveNavigation(entries, index) {
       JSON.stringify({ entries, index })
     );
   } catch {
-    // Navigation still works for the current page.
+    // Current browser navigation remains available.
   }
+}
+
+function markCurrentEntry() {
+  const currentState = window.history.state || {};
+
+  if (currentState[ENTRY_MARKER] === true) {
+    return;
+  }
+
+  window.history.replaceState(
+    {
+      ...currentState,
+      [ENTRY_MARKER]: true,
+    },
+    "",
+    window.location.href
+  );
 }
 
 export default function SiteNavigation() {
@@ -49,9 +84,20 @@ export default function SiteNavigation() {
     entries: [],
     index: 0,
     ready: false,
+    forwardAllowed: false,
   });
 
-  const syncNavigation = useCallback(() => {
+  const syncNavigation = useCallback((eventType) => {
+    if (!isNavigationAllowed()) {
+      setNavigation({
+        entries: [],
+        index: 0,
+        ready: false,
+        forwardAllowed: false,
+      });
+      return;
+    }
+
     const currentKey = getCurrentPageKey();
 
     setNavigation((previous) => {
@@ -59,17 +105,36 @@ export default function SiteNavigation() {
         return previous;
       }
 
-      const entries = [...previous.entries];
+      let entries = [...previous.entries];
       let index = previous.index;
+      let forwardAllowed = false;
 
-      if (entries[index + 1] === currentKey) {
-        index += 1;
-      } else if (entries[index - 1] === currentKey) {
-        index -= 1;
-      } else if (entries[index] !== currentKey) {
-        entries.splice(index + 1);
-        entries.push(currentKey);
-        index = entries.length - 1;
+      if (eventType === "mishtika:navigate") {
+        if (entries[index] !== currentKey) {
+          entries = entries.slice(0, index + 1);
+          entries.push(currentKey);
+          index = entries.length - 1;
+        }
+      } else if (
+        eventType === "popstate" ||
+        eventType === "hashchange"
+      ) {
+        if (entries[index + 1] === currentKey) {
+          index += 1;
+        } else if (entries[index - 1] === currentKey) {
+          index -= 1;
+          forwardAllowed = true;
+        } else if (entries[index] !== currentKey) {
+          entries = [currentKey];
+          index = 0;
+        } else {
+          forwardAllowed = previous.forwardAllowed;
+        }
+      } else if (eventType === "pageshow") {
+        if (entries[index] !== currentKey) {
+          entries = [currentKey];
+          index = 0;
+        }
       }
 
       saveNavigation(entries, index);
@@ -78,11 +143,18 @@ export default function SiteNavigation() {
         entries,
         index,
         ready: true,
+        forwardAllowed,
       };
     });
   }, []);
 
   useEffect(() => {
+    if (!isNavigationAllowed()) {
+      return undefined;
+    }
+
+    markCurrentEntry();
+
     const currentKey = getCurrentPageKey();
     const saved = readNavigation();
 
@@ -95,28 +167,17 @@ export default function SiteNavigation() {
         saved.entries.length - 1
       );
 
-      if (saved.entries[savedIndex] === currentKey) {
+      const matchingIndex =
+        saved.entries.lastIndexOf(currentKey);
+
+      if (matchingIndex >= 0) {
+        entries = saved.entries;
+        index = matchingIndex;
+      } else if (
+        saved.entries[savedIndex] === currentKey
+      ) {
         entries = saved.entries;
         index = savedIndex;
-      } else {
-        const matchingIndex =
-          saved.entries.lastIndexOf(currentKey);
-
-        if (matchingIndex >= 0) {
-          entries = saved.entries;
-          index = matchingIndex;
-        } else {
-          const sameOriginReferrer =
-            document.referrer &&
-            new URL(document.referrer).origin ===
-              window.location.origin;
-
-          if (sameOriginReferrer) {
-            entries = saved.entries.slice(0, savedIndex + 1);
-            entries.push(currentKey);
-            index = entries.length - 1;
-          }
-        }
       }
     }
 
@@ -126,37 +187,79 @@ export default function SiteNavigation() {
       entries,
       index,
       ready: true,
+      forwardAllowed: false,
     });
 
-    window.addEventListener("popstate", syncNavigation);
-    window.addEventListener("hashchange", syncNavigation);
-    window.addEventListener("pageshow", syncNavigation);
+    const handlePopState = () =>
+      syncNavigation("popstate");
+
+    const handleHashChange = () =>
+      syncNavigation("hashchange");
+
+    const handlePageShow = () =>
+      syncNavigation("pageshow");
+
+    const handleInternalNavigation = () =>
+      syncNavigation("mishtika:navigate");
+
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("hashchange", handleHashChange);
+    window.addEventListener("pageshow", handlePageShow);
+
+    window.addEventListener(
+      "mishtika:navigate",
+      handleInternalNavigation
+    );
 
     return () => {
-      window.removeEventListener("popstate", syncNavigation);
-      window.removeEventListener("hashchange", syncNavigation);
-      window.removeEventListener("pageshow", syncNavigation);
+      window.removeEventListener(
+        "popstate",
+        handlePopState
+      );
+
+      window.removeEventListener(
+        "hashchange",
+        handleHashChange
+      );
+
+      window.removeEventListener(
+        "pageshow",
+        handlePageShow
+      );
+
+      window.removeEventListener(
+        "mishtika:navigate",
+        handleInternalNavigation
+      );
     };
   }, [syncNavigation]);
 
   const canGoBack =
-    navigation.ready && navigation.index > 0;
+    navigation.ready &&
+    navigation.index > 0 &&
+    window.history.state?.[ENTRY_MARKER] === true;
 
   const canGoForward =
     navigation.ready &&
-    navigation.index < navigation.entries.length - 1;
+    navigation.forwardAllowed &&
+    navigation.index < navigation.entries.length - 1 &&
+    window.history.state?.[ENTRY_MARKER] === true;
 
   const handleBack = () => {
-    if (canGoBack) {
-      window.history.back();
-    }
+    if (!canGoBack) return;
+
+    window.history.back();
   };
 
   const handleForward = () => {
-    if (canGoForward) {
-      window.history.forward();
-    }
+    if (!canGoForward) return;
+
+    window.history.forward();
   };
+
+  if (!isNavigationAllowed()) {
+    return null;
+  }
 
   const buttonStyle = (disabled) => ({
     minWidth: "90px",
