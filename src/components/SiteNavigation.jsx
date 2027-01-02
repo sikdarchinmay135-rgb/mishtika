@@ -81,6 +81,12 @@ export default function SiteNavigation() {
   });
 
   const syncNavigation = useCallback((eventType) => {
+    // Native hash navigation must also be marked as MISHTIKA
+    // navigation before synchronizing the navigation history.
+    if (eventType === "hashchange") {
+      markCurrentEntry();
+    }
+
     const currentKey = getCurrentPageKey();
 
     setNavigation((previous) => {
