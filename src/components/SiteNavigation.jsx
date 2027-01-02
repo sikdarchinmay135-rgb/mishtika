@@ -1,7 +1,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 
-const STORAGE_KEY = "mishtika-site-navigation-v3";
+const STORAGE_KEY = "mishtika-site-navigation-v4";
 const ENTRY_MARKER = "mishtikaInternalNavigation";
 
 function getCurrentPageKey() {
@@ -17,17 +17,6 @@ function getCurrentPageKey() {
   return `${path}${hash}`;
 }
 
-function isNavigationAllowed() {
-  const path =
-    window.location.pathname.replace(/\/+$/, "") || "/";
-
-  return (
-    path !== "/owner-admin" &&
-    path !== "/admin" &&
-    path !== "/first-owner-setup"
-  );
-}
-
 function readNavigation() {
   try {
     const saved = JSON.parse(
@@ -38,14 +27,17 @@ function readNavigation() {
       saved &&
       Array.isArray(saved.entries) &&
       Number.isInteger(saved.index) &&
+      saved.entries.length > 0 &&
       saved.entries.every(
         (entry) => typeof entry === "string"
-      )
+      ) &&
+      saved.index >= 0 &&
+      saved.index < saved.entries.length
     ) {
       return saved;
     }
   } catch {
-    // Ignore invalid saved navigation data.
+    // Ignore invalid storage.
   }
 
   return null;
@@ -58,25 +50,27 @@ function saveNavigation(entries, index) {
       JSON.stringify({ entries, index })
     );
   } catch {
-    // Current browser navigation remains available.
+    // Navigation remains usable for the current session.
   }
 }
 
 function markCurrentEntry() {
-  const currentState = window.history.state || {};
+  const state = window.history.state || {};
 
-  if (currentState[ENTRY_MARKER] === true) {
-    return;
+  if (state[ENTRY_MARKER] === true) {
+    return true;
   }
 
   window.history.replaceState(
     {
-      ...currentState,
+      ...state,
       [ENTRY_MARKER]: true,
     },
     "",
     window.location.href
   );
+
+  return false;
 }
 
 export default function SiteNavigation() {
@@ -84,26 +78,13 @@ export default function SiteNavigation() {
     entries: [],
     index: 0,
     ready: false,
-    forwardAllowed: false,
   });
 
   const syncNavigation = useCallback((eventType) => {
-    if (!isNavigationAllowed()) {
-      setNavigation({
-        entries: [],
-        index: 0,
-        ready: false,
-        forwardAllowed: false,
-      });
-      return;
-    }
-
     const currentKey = getCurrentPageKey();
 
     setNavigation((previous) => {
-      if (!previous.ready) {
-        return previous;
-      }
+      if (!previous.ready) return previous;
 
       let entries = [...previous.entries];
       let index = previous.index;
@@ -118,11 +99,14 @@ export default function SiteNavigation() {
         eventType === "popstate" ||
         eventType === "hashchange"
       ) {
-        if (entries[index + 1] === currentKey) {
-          index += 1;
+        if (entries[index] === currentKey) {
+          // Already synchronized.
         } else if (entries[index - 1] === currentKey) {
-          index -= 1;
-        } else if (entries[index] !== currentKey) {
+          index--;
+        } else if (entries[index + 1] === currentKey) {
+          index++;
+        } else {
+          // Never guess when history is unknown.
           entries = [currentKey];
           index = 0;
         }
@@ -133,52 +117,35 @@ export default function SiteNavigation() {
         }
       }
 
-      // Forward remains available whenever a newer internal
-      // history entry exists, including after multiple Back steps.
-      const forwardAllowed = index < entries.length - 1;
-
       saveNavigation(entries, index);
 
       return {
         entries,
         index,
         ready: true,
-        forwardAllowed,
       };
     });
   }, []);
 
   useEffect(() => {
-    if (!isNavigationAllowed()) {
-      return undefined;
-    }
-
-    markCurrentEntry();
-
     const currentKey = getCurrentPageKey();
+
+    // Check whether this exact browser entry was previously
+    // managed by MISHTIKA before trusting saved history.
+    const wasManagedEntry = markCurrentEntry();
+
     const saved = readNavigation();
 
     let entries = [currentKey];
     let index = 0;
 
-    if (saved && saved.entries.length > 0) {
-      const savedIndex = Math.min(
-        Math.max(saved.index, 0),
-        saved.entries.length - 1
-      );
-
-      const matchingIndex =
-        saved.entries.lastIndexOf(currentKey);
-
-      if (matchingIndex >= 0) {
-        entries = saved.entries;
-        index = matchingIndex;
-      } else if (
-        saved.entries[savedIndex] === currentKey
-      ) {
-        entries = saved.entries;
-        index = savedIndex;
-      }
+    if (
+      wasManagedEntry &&
+      saved &&
+      saved.entries[saved.index] === currentKey
+    ) {
+      entries = saved.entries;
+      index = saved.index;
     }
 
     saveNavigation(entries, index);
@@ -187,7 +154,6 @@ export default function SiteNavigation() {
       entries,
       index,
       ready: true,
-      forwardAllowed: index < entries.length - 1,
     });
 
     const handlePopState = () =>
@@ -234,16 +200,18 @@ export default function SiteNavigation() {
     };
   }, [syncNavigation]);
 
+  const currentEntryManaged =
+    window.history.state?.[ENTRY_MARKER] === true;
+
   const canGoBack =
     navigation.ready &&
-    navigation.index > 0 &&
-    window.history.state?.[ENTRY_MARKER] === true;
+    currentEntryManaged &&
+    navigation.index > 0;
 
   const canGoForward =
     navigation.ready &&
-    navigation.forwardAllowed &&
-    navigation.index < navigation.entries.length - 1 &&
-    window.history.state?.[ENTRY_MARKER] === true;
+    currentEntryManaged &&
+    navigation.index < navigation.entries.length - 1;
 
   const handleBack = () => {
     if (!canGoBack) return;
@@ -256,10 +224,6 @@ export default function SiteNavigation() {
 
     window.history.forward();
   };
-
-  if (!isNavigationAllowed()) {
-    return null;
-  }
 
   const buttonStyle = (disabled) => ({
     minWidth: "90px",
