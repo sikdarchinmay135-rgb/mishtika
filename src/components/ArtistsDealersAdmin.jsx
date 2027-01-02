@@ -26,9 +26,11 @@ const styles = {
 
 function getArray(data, keys) {
   if (Array.isArray(data)) return data;
+
   for (const key of keys) {
     if (Array.isArray(data?.[key])) return data[key];
   }
+
   return [];
 }
 
@@ -102,15 +104,49 @@ export default function ArtistsDealersAdmin() {
         );
       }
 
-      if (artistResult.data?.error) throw new Error(artistResult.data.error);
-      if (applicationResult.data?.error) throw new Error(applicationResult.data.error);
-      if (dealerResult.data?.error) throw new Error(dealerResult.data.error);
+      if (artistResult.data?.error) {
+        throw new Error(artistResult.data.error);
+      }
 
-      setArtists(getArray(artistResult.data, ["artists", "profiles", "data", "items"]));
-      setApplications(getArray(applicationResult.data, ["applications", "dealer_applications", "data", "items"]));
-      setDealers(getArray(dealerResult.data, ["dealers", "dealer_profiles", "data", "items"]));
+      if (applicationResult.data?.error) {
+        throw new Error(applicationResult.data.error);
+      }
+
+      if (dealerResult.data?.error) {
+        throw new Error(dealerResult.data.error);
+      }
+
+      setArtists(
+        getArray(artistResult.data, [
+          "artists",
+          "profiles",
+          "data",
+          "items",
+        ])
+      );
+
+      setApplications(
+        getArray(applicationResult.data, [
+          "applications",
+          "dealer_applications",
+          "data",
+          "items",
+        ])
+      );
+
+      setDealers(
+        getArray(dealerResult.data, [
+          "dealers",
+          "dealer_profiles",
+          "data",
+          "items",
+        ])
+      );
     } catch (err) {
-      setError(err?.message || "Unable to load Artists and Dealers information.");
+      setError(
+        err?.message ||
+          "Unable to load Artists and Dealers information."
+      );
     } finally {
       setLoading(false);
     }
@@ -124,11 +160,15 @@ export default function ArtistsDealersAdmin() {
     const artistName = artist.public_name || "this Artist";
     const accepted = decision === "approve";
 
-    if (!window.confirm(
-      accepted
-        ? `Accept ${artistName} as a MISHTIKA Artist?`
-        : `Reject ${artistName}'s Artist application?`
-    )) return;
+    if (
+      !window.confirm(
+        accepted
+          ? `Accept ${artistName} as a MISHTIKA Artist?`
+          : `Reject ${artistName}'s Artist application?`
+      )
+    ) {
+      return;
+    }
 
     let reason = "";
 
@@ -153,11 +193,15 @@ export default function ArtistsDealersAdmin() {
         });
 
       if (functionError) {
-        throw new Error(functionError.message || "Artist decision failed.");
+        throw new Error(
+          functionError.message || "Artist decision failed."
+        );
       }
 
       if (!data?.ok) {
-        throw new Error(data?.error || "Artist decision could not be saved.");
+        throw new Error(
+          data?.error || "Artist decision could not be saved."
+        );
       }
 
       setMessage(
@@ -177,6 +221,7 @@ export default function ArtistsDealersAdmin() {
   return (
     <div style={styles.page}>
       <div style={styles.heading}>Artists & Dealers</div>
+
       <div style={styles.subtitle}>
         Review Artist profiles and applications. Accept or reject pending
         Artist applications directly from this dashboard.
@@ -206,33 +251,69 @@ export default function ArtistsDealersAdmin() {
         </button>
       </div>
 
-      {error && <div role="alert" style={styles.error}>{error}</div>}
-      {message && <div role="status" style={styles.success}>{message}</div>}
+      {error && (
+        <div role="alert" style={styles.error}>
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div role="status" style={styles.success}>
+          {message}
+        </div>
+      )}
 
       <section style={styles.section}>
-        <div style={styles.sectionTitle}>Artist Profiles ({artists.length})</div>
+        <div style={styles.sectionTitle}>
+          Artist Profiles ({artists.length})
+        </div>
 
         {loading && artists.length === 0 ? (
-          <div style={styles.empty}>Loading artist profiles...</div>
+          <div style={styles.empty}>
+            Loading artist profiles...
+          </div>
         ) : artists.length === 0 ? (
-          <div style={styles.empty}>No artist profiles found. No demo or fake records are displayed.</div>
+          <div style={styles.empty}>
+            No artist profiles found. No demo or fake records are displayed.
+          </div>
         ) : (
           artists.map((artist, index) => (
-            <RecordCard key={artist.id || index} status={artist.approval_status}>
+            <RecordCard
+              key={artist.id || index}
+              status={artist.approval_status}
+            >
               <DataField label="Artist Name" value={artist.public_name} />
               <DataField label="Artist ID" value={artist.id} />
               <DataField label="Legal Name" value={artist.legal_name} />
               <DataField label="Phone" value={artist.contact_phone} />
-              <DataField label="Bio / Professional Details" value={artist.bio} />
+              <DataField
+                label="Bio / Professional Details"
+                value={artist.bio}
+              />
               <DataField label="Services" value={artist.service_count} />
-              <DataField label="Studio Locations" value={artist.studio_count} />
-              <DataField label="Home Service PIN Codes" value={artist.home_pin_count} />
-              <DataField label="Status" value={artist.approval_status} />
-              <DataField label="Active" value={artist.is_active ? "Yes" : "No"} />
+              <DataField
+                label="Studio Locations"
+                value={artist.studio_count}
+              />
+              <DataField
+                label="Home Service PIN Codes"
+                value={artist.home_pin_count}
+              />
+              <DataField
+                label="Status"
+                value={artist.approval_status}
+              />
+              <DataField
+                label="Active"
+                value={artist.is_active ? "Yes" : "No"}
+              />
               <DataField label="Created At" value={artist.created_at} />
 
               {artist.rejection_reason && (
-                <DataField label="Review Feedback" value={artist.rejection_reason} />
+                <DataField
+                  label="Review Feedback"
+                  value={artist.rejection_reason}
+                />
               )}
 
               {artist.approval_status === "pending" && (
@@ -243,7 +324,9 @@ export default function ArtistsDealersAdmin() {
                     disabled={!!processingId}
                     onClick={() => decideArtist(artist, "approve")}
                   >
-                    {processingId === artist.id ? "Processing..." : "Accept Artist"}
+                    {processingId === artist.id
+                      ? "Processing..."
+                      : "Accept Artist"}
                   </button>
 
                   <button
@@ -252,7 +335,9 @@ export default function ArtistsDealersAdmin() {
                     disabled={!!processingId}
                     onClick={() => decideArtist(artist, "reject")}
                   >
-                    {processingId === artist.id ? "Processing..." : "Reject Artist"}
+                    {processingId === artist.id
+                      ? "Processing..."
+                      : "Reject Artist"}
                   </button>
                 </div>
               )}
@@ -262,44 +347,88 @@ export default function ArtistsDealersAdmin() {
       </section>
 
       <section style={styles.section}>
-        <div style={styles.sectionTitle}>Dealer Applications ({applications.length})</div>
+        <div style={styles.sectionTitle}>
+          Dealer Applications ({applications.length})
+        </div>
+
         {loading && applications.length === 0 ? (
-          <div style={styles.empty}>Loading dealer applications...</div>
+          <div style={styles.empty}>
+            Loading dealer applications...
+          </div>
         ) : applications.length === 0 ? (
-          <div style={styles.empty}>No dealer applications found.</div>
+          <div style={styles.empty}>
+            No dealer applications found.
+          </div>
         ) : (
           applications.map((application, index) => (
-            <RecordCard key={application.id || index} status={application.status}>
-              <DataField label="Business Name" value={application.business_name} />
-              <DataField label="Contact Name" value={application.contact_name} />
+            <RecordCard
+              key={application.id || index}
+              status={application.application_status}
+            >
+              <DataField
+                label="Business Name"
+                value={application.business_name}
+              />
+              <DataField
+                label="Contact Name"
+                value={application.contact_name}
+              />
               <DataField label="Email" value={application.email} />
               <DataField label="Phone" value={application.phone} />
               <DataField label="City" value={application.city} />
               <DataField label="State" value={application.state} />
-              <DataField label="Status" value={application.status} />
-              <DataField label="Applied At" value={application.created_at} />
+              <DataField
+                label="Status"
+                value={application.application_status}
+              />
+              <DataField
+                label="Applied At"
+                value={application.created_at}
+              />
             </RecordCard>
           ))
         )}
       </section>
 
       <section style={styles.section}>
-        <div style={styles.sectionTitle}>Approved Dealers ({dealers.length})</div>
+        <div style={styles.sectionTitle}>
+          Approved Dealers ({dealers.length})
+        </div>
+
         {loading && dealers.length === 0 ? (
-          <div style={styles.empty}>Loading approved dealers...</div>
+          <div style={styles.empty}>
+            Loading approved dealers...
+          </div>
         ) : dealers.length === 0 ? (
-          <div style={styles.empty}>No dealer profiles found.</div>
+          <div style={styles.empty}>
+            No dealer profiles found.
+          </div>
         ) : (
           dealers.map((dealer, index) => (
-            <RecordCard key={dealer.id || index} status={dealer.status}>
-              <DataField label="Business Name" value={dealer.business_name} />
-              <DataField label="Dealer Code" value={dealer.dealer_code} />
-              <DataField label="Contact Name" value={dealer.contact_name} />
+            <RecordCard
+              key={dealer.id || index}
+              status={dealer.status}
+            >
+              <DataField
+                label="Business Name"
+                value={dealer.business_name}
+              />
+              <DataField
+                label="Dealer Code"
+                value={dealer.dealer_code}
+              />
+              <DataField
+                label="Contact Name"
+                value={dealer.contact_name}
+              />
               <DataField label="Email" value={dealer.email} />
               <DataField label="Phone" value={dealer.phone} />
               <DataField label="City" value={dealer.city} />
               <DataField label="State" value={dealer.state} />
-              <DataField label="Commission (%)" value={dealer.commission_percent} />
+              <DataField
+                label="Commission (%)"
+                value={dealer.commission_percent}
+              />
               <DataField
                 label="All Categories"
                 value={
@@ -310,7 +439,10 @@ export default function ArtistsDealersAdmin() {
                     : "—"
                 }
               />
-              <DataField label="Created At" value={dealer.created_at} />
+              <DataField
+                label="Created At"
+                value={dealer.created_at}
+              />
             </RecordCard>
           ))
         )}
