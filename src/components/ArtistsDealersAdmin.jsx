@@ -7,18 +7,21 @@ const GOLD = "#D4AF37";
 const styles = {
   page: { color: "#f5f5f5", width: "100%", padding: "16px", boxSizing: "border-box" },
   heading: { color: GOLD, fontSize: "21px", fontWeight: 700, marginBottom: "6px" },
-  subtitle: { color: "#aaa", fontSize: "13px", marginBottom: "20px" },
+  subtitle: { color: "#aaa", fontSize: "13px", marginBottom: "20px", lineHeight: 1.6 },
   toolbar: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", marginBottom: "20px" },
   button: { background: GOLD, color: "#111", border: `1px solid ${GOLD}`, borderRadius: "7px", padding: "10px 15px", fontWeight: 700, cursor: "pointer" },
+  rejectButton: { background: "#301818", color: "#ffaaaa", border: "1px solid #854444", borderRadius: "7px", padding: "10px 15px", fontWeight: 700, cursor: "pointer" },
   select: { background: "#171717", color: "#f5f5f5", border: "1px solid #806b2d", borderRadius: "7px", padding: "10px", minWidth: "150px" },
   section: { background: "#111", border: "1px solid #5c4b20", borderRadius: "10px", padding: "15px", marginBottom: "16px", overflow: "hidden" },
   sectionTitle: { color: GOLD, fontSize: "16px", fontWeight: 700, marginBottom: "12px" },
   card: { background: "#1a1a1a", border: "1px solid #333", borderRadius: "8px", padding: "12px", marginBottom: "10px", overflowWrap: "anywhere" },
   label: { color: "#999", fontSize: "12px" },
-  value: { color: "#eee", fontSize: "14px", marginBottom: "8px" },
+  value: { color: "#eee", fontSize: "14px", marginBottom: "8px", whiteSpace: "pre-wrap" },
   empty: { color: "#aaa", fontSize: "13px", padding: "12px 0" },
   error: { color: "#ff8585", background: "#351818", border: "1px solid #713333", borderRadius: "7px", padding: "12px", marginBottom: "15px", overflowWrap: "anywhere" },
+  success: { color: "#a8e6b0", background: "#142419", border: "1px solid #356342", borderRadius: "7px", padding: "12px", marginBottom: "15px" },
   status: { color: GOLD, fontSize: "12px", fontWeight: 700, textTransform: "uppercase" },
+  actions: { display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "14px" },
 };
 
 function getArray(data, keys) {
@@ -59,6 +62,8 @@ export default function ArtistsDealersAdmin() {
   const [artistStatus, setArtistStatus] = useState("all");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [processingId, setProcessingId] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -115,11 +120,66 @@ export default function ArtistsDealersAdmin() {
     loadData();
   }, [loadData]);
 
+  const decideArtist = async (artist, decision) => {
+    const artistName = artist.public_name || "this Artist";
+    const accepted = decision === "approve";
+
+    if (!window.confirm(
+      accepted
+        ? `Accept ${artistName} as a MISHTIKA Artist?`
+        : `Reject ${artistName}'s Artist application?`
+    )) return;
+
+    let reason = "";
+
+    if (!accepted) {
+      reason = window.prompt("Optional rejection reason:", "") || "";
+      reason = reason.trim();
+    }
+
+    setProcessingId(artist.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke("artist-owner-review", {
+          body: {
+            action: "profile_decision",
+            artist_id: artist.id,
+            decision,
+            reason,
+          },
+        });
+
+      if (functionError) {
+        throw new Error(functionError.message || "Artist decision failed.");
+      }
+
+      if (!data?.ok) {
+        throw new Error(data?.error || "Artist decision could not be saved.");
+      }
+
+      setMessage(
+        accepted
+          ? `${artistName} has been accepted.`
+          : `${artistName} has been rejected.`
+      );
+
+      await loadData();
+    } catch (err) {
+      setError(err?.message || "Artist decision failed.");
+    } finally {
+      setProcessingId("");
+    }
+  };
+
   return (
     <div style={styles.page}>
       <div style={styles.heading}>Artists & Dealers</div>
       <div style={styles.subtitle}>
-        Artist profiles and dealer applications. Viewing this page does not approve or activate any account.
+        Review Artist profiles and applications. Accept or reject pending
+        Artist applications directly from this dashboard.
       </div>
 
       <div style={styles.toolbar}>
@@ -136,12 +196,18 @@ export default function ArtistsDealersAdmin() {
           <option value="suspended">Suspended</option>
         </select>
 
-        <button type="button" style={styles.button} onClick={loadData} disabled={loading}>
+        <button
+          type="button"
+          style={styles.button}
+          onClick={loadData}
+          disabled={loading}
+        >
           {loading ? "Loading..." : "Refresh"}
         </button>
       </div>
 
-      {error && <div style={styles.error}>{error}</div>}
+      {error && <div role="alert" style={styles.error}>{error}</div>}
+      {message && <div role="status" style={styles.success}>{message}</div>}
 
       <section style={styles.section}>
         <div style={styles.sectionTitle}>Artist Profiles ({artists.length})</div>
@@ -157,11 +223,38 @@ export default function ArtistsDealersAdmin() {
               <DataField label="Artist ID" value={artist.id} />
               <DataField label="Legal Name" value={artist.legal_name} />
               <DataField label="Phone" value={artist.contact_phone} />
+              <DataField label="Bio / Professional Details" value={artist.bio} />
+              <DataField label="Services" value={artist.service_count} />
+              <DataField label="Studio Locations" value={artist.studio_count} />
+              <DataField label="Home Service PIN Codes" value={artist.home_pin_count} />
               <DataField label="Status" value={artist.approval_status} />
               <DataField label="Active" value={artist.is_active ? "Yes" : "No"} />
               <DataField label="Created At" value={artist.created_at} />
+
               {artist.rejection_reason && (
                 <DataField label="Review Feedback" value={artist.rejection_reason} />
+              )}
+
+              {artist.approval_status === "pending" && (
+                <div style={styles.actions}>
+                  <button
+                    type="button"
+                    style={styles.button}
+                    disabled={!!processingId}
+                    onClick={() => decideArtist(artist, "approve")}
+                  >
+                    {processingId === artist.id ? "Processing..." : "Accept Artist"}
+                  </button>
+
+                  <button
+                    type="button"
+                    style={styles.rejectButton}
+                    disabled={!!processingId}
+                    onClick={() => decideArtist(artist, "reject")}
+                  >
+                    {processingId === artist.id ? "Processing..." : "Reject Artist"}
+                  </button>
+                </div>
               )}
             </RecordCard>
           ))
